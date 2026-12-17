@@ -12,3 +12,9 @@ lists-cache/
 /awg-tester.exe
 /dist/
 /alatyr.zip
+# local VPN configs (contain private keys)
+*.conf
+# editor / OS junk
+.DS_Store
+.idea/
+.openidea/

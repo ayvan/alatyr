@@ -88,6 +88,7 @@ func New(opts Options) *Server {
 	s.mux.HandleFunc("GET /api/routing/stats", s.auth(s.routingStats))
 	s.mux.HandleFunc("POST /api/routing/update", s.auth(s.updateLists))
 	s.mux.HandleFunc("GET /api/routing/check", s.auth(s.checkRoute))
+	s.mux.HandleFunc("POST /api/routing/probe", s.auth(s.probeRoute))
 	s.mux.HandleFunc("GET /api/routing/journal", s.auth(s.journal))
 	return s
 }
@@ -413,11 +414,14 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	rl := s.opts.Relay
+	state, stats := rl.UpstreamStatus()
 	writeJSON(w, map[string]any{
 		"upstream": map[string]any{
 			"endpoint": rl.UpstreamEndpoint(),
 			"address":  rl.UpstreamAddr().String(),
-			"stats":    rl.UpstreamStats(),
+			"state":    state,
+			"stats":    stats,
+			"internet": rl.UpstreamInternet(),
 		},
 		"listeners":    s.listenerViews(),
 		"nat_mappings": rl.NATMappings(),

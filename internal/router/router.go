@@ -40,6 +40,7 @@ var sniffPorts = map[uint16]bool{80: true, 443: true, 8080: true, 8443: true}
 type Tunnel interface {
 	DialTCP(ctx context.Context, dst netip.AddrPort) (net.Conn, error)
 	DialUDP(dst netip.AddrPort) (net.Conn, error)
+	Ping(ctx context.Context, dst netip.Addr) (time.Duration, error)
 }
 
 // Options configure a Router.

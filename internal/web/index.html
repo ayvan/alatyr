@@ -111,6 +111,7 @@
     <section class="card">
       <h2>Апстрим</h2>
       <div class="grid" id="status"></div>
+      <div class="sect" id="internetStatus" aria-live="polite"></div>
     </section>
 
     <section class="card">
@@ -126,10 +127,12 @@
     <section class="card">
       <h2>Проверка и журнал соединений</h2>
       <form class="row" id="checkForm">
-        <input id="checkQ" placeholder="домен или IP, например youtube.com или 149.154.167.50" autocomplete="off" spellcheck="false">
-        <button type="submit">Проверить</button>
+        <input id="checkQ" aria-label="Домен, IP или URL" placeholder="Домен, IP или URL" autocomplete="off" spellcheck="false" required>
+        <button type="submit" value="rules" class="ghost">Проверить правила</button>
+        <button type="submit" value="http">Запросить страницу</button>
+        <button type="submit" value="ping" class="ghost">Пинг через VPN</button>
       </form>
-      <div id="checkRes" style="margin-top:8px"></div>
+      <div id="checkRes" style="margin-top:8px" aria-live="polite"></div>
       <div class="sect">
         <form class="row" id="jForm">
           <input id="jFilter" placeholder="фильтр: юзер, домен, IP, tunnel/direct/block" autocomplete="off">
@@ -399,18 +402,28 @@ async function refresh() {
 
 function renderStatus(st) {
   const s = st.upstream.stats || {};
-  const ok = fresh(s.last_handshake);
+  const state = st.upstream.state;
+  const statusText = {
+    connecting: 'ожидаем рукопожатие',
+    connected: 'подключено',
+    timeout: 'нет рукопожатия, повторяем',
+    stale: 'рукопожатие устарело, повторяем',
+  };
+  const dot = state === 'connected' ? 'ok' : state === 'connecting' ? '' : 'bad';
+  const endpoint = st.upstream.endpoint;
+  const activeEndpoint = s.endpoint && s.endpoint !== endpoint ? ' → ' + s.endpoint : '';
   const all = st.listeners || [];
   listeners = all.filter(l => l.running);
   $('status').innerHTML = `
-    <div class="kv"><span>Состояние</span><b><i class="dot ${ok ? 'ok' : 'bad'}"></i>${ok ? 'подключено' : 'нет рукопожатия'}</b></div>
-    <div class="kv"><span>Сервер</span><b>${esc(st.upstream.endpoint)}</b></div>
+    <div class="kv"><span>Состояние</span><b><i class="dot ${dot}"></i>${statusText[state] || 'статус неизвестен'}</b></div>
+    <div class="kv"><span>Сервер</span><b>${esc(endpoint + activeEndpoint)}</b></div>
     <div class="kv"><span>Адрес в туннеле</span><b>${esc(st.upstream.address)}</b></div>
     <div class="kv"><span>Рукопожатие</span><b>${esc(ago(s.last_handshake) || '—')}</b></div>
     <div class="kv"><span>Трафик ↓/↑</span><b>${bytes(s.rx_bytes)} / ${bytes(s.tx_bytes)}</b></div>
     <div class="kv"><span>NAT-сессий (ping${st.mode === 'full' ? ' и весь трафик' : ''})</span><b>${st.nat_mappings}</b></div>
     <div class="kv"><span>Адрес для клиентов</span><b>${esc(st.public_host)}</b></div>
     <div class="kv"><span>Порты (UDP): внутренний → в конфигах</span><b>${all.map(l => esc(l.title) + ': ' + (l.running ? l.port + (l.external_port !== l.port ? ' → ' + l.external_port : '') : (l.disabled ? 'выключен' : l.port + ' — не запущен (порт занят?)'))).join('<br>')}</b></div>`;
+  renderInternetStatus(st.upstream);
   const sel = $('uproto');
   const key = listeners.map(l => l.protocol).join();
   if (sel.dataset.key !== key) {
@@ -419,6 +432,25 @@ function renderStatus(st) {
     const awg2 = listeners.find(l => l.protocol === 'awg2');
     if (awg2) sel.value = 'awg2';
   }
+}
+
+function renderInternetStatus(upstream) {
+  const check = upstream.internet;
+  const panel = $('internetStatus');
+  const title = '<h3>Интернет через VPN</h3>';
+  if (upstream.state !== 'connected' || !check) {
+    panel.innerHTML = title + '<span class="muted">' +
+      (upstream.state === 'connected' ? 'Проверяем DNS через туннель…' : 'Проверка после рукопожатия') + '</span>';
+    return;
+  }
+  const received = check.targets.filter(t => !t.error).length;
+  const summary = received === check.targets.length ? 'Доступ подтверждён' :
+    received ? `Ответили ${received} из ${check.targets.length} DNS-серверов` : 'Проверка доступа не прошла';
+  panel.innerHTML = title + `<div><b>${summary}</b> · <span class="muted">${esc(ago(check.checked_at) || '')}</span></div>
+    <div class="grid" style="margin-top:8px">${check.targets.map(t => `<div>
+      <i class="dot ${t.error ? 'bad' : 'ok'}"></i><b>${esc(t.address)}</b>
+      <span class="${t.error ? 'err' : 'muted'}">${t.error ? esc(t.error) : 'DNS · ' + t.elapsed_ms + ' мс'}</span>
+    </div>`).join('')}</div>`;
 }
 
 function renderUsers(users) {
@@ -630,13 +662,40 @@ async function refreshRouting() {
 $('checkForm').onsubmit = async (e) => {
   e.preventDefault();
   const out = $('checkRes');
+  const input = $('checkQ').value;
+  const kind = e.submitter?.value || 'rules';
+  const buttons = [...$('checkForm').querySelectorAll('button')];
+  buttons.forEach(b => b.disabled = true);
+  out.textContent = 'Проверяем…';
   try {
-    const r = await api('GET', '/api/routing/check?q=' + encodeURIComponent($('checkQ').value));
-    const d = r.decision;
-    out.innerHTML = `${badge(d.action)} ${d.host ? '<b>' + esc(d.host) + '</b> — ' : ''}${d.rule ? 'правило <code>' + esc(d.rule) + '</code> из «' + esc(d.source) + '»' : esc(d.source || '')}`
-      + (r.names && r.names.length ? `<div class="hint">этот IP недавно резолвился как: ${r.names.map(esc).join(', ')}</div>` : '');
-  } catch (ex) { out.innerHTML = `<span class="err">${esc(ex.message)}</span>`; }
+    if (kind === 'rules') {
+      const r = await api('GET', '/api/routing/check?q=' + encodeURIComponent(input));
+      const d = r.decision;
+      out.innerHTML = `${badge(d.action)} ${d.host ? '<b>' + esc(d.host) + '</b> · ' : ''}${decisionReason(d)}`
+        + (r.names && r.names.length ? `<div class="hint">Этот IP недавно резолвился как ${r.names.map(esc).join(', ')}</div>` : '');
+    } else {
+      const r = await api('POST', '/api/routing/probe', { kind, target: input });
+      if (kind === 'ping') {
+        out.innerHTML = `${badge('tunnel')} ${r.ip ? '<b>' + esc(r.ip) + '</b> · ' : ''}` +
+          (r.error ? `<span class="err">${esc(r.error)}</span>` : `ICMP · ${r.elapsed_ms} мс`);
+      } else {
+        const status = r.status ? `<b>HTTP ${r.status}</b> · ${r.elapsed_ms} мс · ${bytes(r.bytes_read)} получено` : '';
+        const route = (r.routes || []).map(a => `<div>${badge(a.decision.action)} <b>${esc(a.host)}</b> ·
+          ${esc(a.destination)} · ${decisionReason(a.decision)}</div>`).join('');
+        out.innerHTML = `${status}${r.content_type ? ' · ' + esc(r.content_type) : ''}
+          <div class="muted">${esc(r.url)}</div>${route}${r.error ? `<div class="err">${esc(r.error)}</div>` : ''}`;
+      }
+    }
+  } catch (ex) {
+    out.innerHTML = `<span class="err">${esc(ex.message)}</span>`;
+  } finally {
+    buttons.forEach(b => b.disabled = false);
+  }
 };
+
+function decisionReason(d) {
+  return d.rule ? 'правило <code>' + esc(d.rule) + '</code> из «' + esc(d.source) + '»' : esc(d.source || '');
+}
 
 const FROM = { sni: 'SNI', http: 'Host', quic: 'QUIC', dns: 'DNS' };
 async function loadJournal() {

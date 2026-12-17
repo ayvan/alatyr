@@ -107,8 +107,8 @@ func New(public netip.Addr, inside netip.Prefix, gateway netip.Addr, up func(pkt
 	return n
 }
 
-// Reserve keeps the outside TCP/UDP ports lo..hi out of NAT use (they
-// belong to the upstream netstack sharing the tunnel address).
+// Reserve keeps outside ports and ICMP identifiers lo..hi for the upstream
+// netstack sharing the tunnel address.
 func (n *NAT) Reserve(lo, hi uint16) {
 	n.mu.Lock()
 	n.resLo, n.resHi = lo, hi
@@ -522,7 +522,7 @@ func (n *NAT) answerGateway(pkt []byte, h int, sink Sink) {
 func (n *NAT) allocLocked(proto uint8, want uint16) (uint16, bool) {
 	free := func(p uint16) bool {
 		_, used := n.byOut[outsideKey{proto, p}]
-		return !used
+		return !used && (n.resHi == 0 || p < n.resLo || p > n.resHi)
 	}
 	if proto == protoICMP {
 		if free(want) {
@@ -536,15 +536,14 @@ func (n *NAT) allocLocked(proto uint8, want uint16) (uint16, bool) {
 		}
 		return 0, false
 	}
-	reserved := func(p uint16) bool { return n.resHi != 0 && p >= n.resLo && p <= n.resHi }
-	if want >= 1024 && free(want) && !reserved(want) {
+	if want >= 1024 && free(want) {
 		return want, true
 	}
 	const lo, span = 1024, 65536 - 1024
 	start := rand.IntN(span)
 	for i := 0; i < span; i++ {
 		p := uint16(lo + (start+i)%span)
-		if free(p) && !reserved(p) {
+		if free(p) {
 			return p, true
 		}
 	}

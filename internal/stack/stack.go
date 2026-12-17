@@ -8,7 +8,9 @@
 package stack
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net"
@@ -22,6 +24,7 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/link/channel"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
+	"gvisor.dev/gvisor/pkg/tcpip/transport/icmp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 	"gvisor.dev/gvisor/pkg/waiter"
@@ -56,9 +59,13 @@ type Stack struct {
 
 // New creates a stack.
 func New(o Options) (*Stack, error) {
+	protocols := []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol}
+	if o.Addr.IsValid() {
+		protocols = append(protocols, icmp.NewProtocol4)
+	}
 	s := stack.New(stack.Options{
 		NetworkProtocols:   []stack.NetworkProtocolFactory{ipv4.NewProtocol},
-		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol},
+		TransportProtocols: protocols,
 	})
 	st := &Stack{s: s, ep: channel.New(4096, uint32(o.MTU), ""), output: o.Output}
 
@@ -169,6 +176,56 @@ func (st *Stack) DialUDP(dst netip.AddrPort) (net.Conn, error) {
 		return nil, err
 	}
 	return c, nil
+}
+
+// Ping sends one IPv4 echo and waits for its reply within ctx.
+func (st *Stack) Ping(ctx context.Context, dst netip.Addr) (time.Duration, error) {
+	if !dst.Is4() {
+		return 0, errors.New("only IPv4 is supported")
+	}
+	var wq waiter.Queue
+	ep, tcpErr := st.s.NewEndpoint(icmp.ProtocolNumber4, ipv4.ProtocolNumber, &wq)
+	if tcpErr != nil {
+		return 0, fmt.Errorf("ICMP: %s", tcpErr)
+	}
+	defer ep.Close()
+	if err := ep.Connect(fullAddr(netip.AddrPortFrom(dst, 0))); err != nil {
+		return 0, fmt.Errorf("ICMP: %s", err)
+	}
+	event, ready := waiter.NewChannelEntry(waiter.ReadableEvents)
+	wq.EventRegister(&event)
+	defer wq.EventUnregister(&event)
+
+	var request [16]byte
+	request[0] = byte(header.ICMPv4Echo)
+	rand.Read(request[header.ICMPv4MinimumSize:])
+	start := time.Now()
+	if _, err := ep.Write(bytes.NewReader(request[:]), tcpip.WriteOptions{}); err != nil {
+		return 0, fmt.Errorf("ICMP: %s", err)
+	}
+	for {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		var reply [64]byte
+		buf := tcpip.SliceWriter(reply[:])
+		n, err := ep.Read(&buf, tcpip.ReadOptions{})
+		switch err.(type) {
+		case nil:
+			if n.Count == len(request) && reply[0] == byte(header.ICMPv4EchoReply) &&
+				bytes.Equal(reply[header.ICMPv4MinimumSize:n.Count], request[header.ICMPv4MinimumSize:]) {
+				return time.Since(start), nil
+			}
+		case *tcpip.ErrWouldBlock:
+			select {
+			case <-ctx.Done():
+				return 0, ctx.Err()
+			case <-ready:
+			}
+		default:
+			return 0, fmt.Errorf("ICMP: %s", err)
+		}
+	}
 }
 
 // Close stops the stack.

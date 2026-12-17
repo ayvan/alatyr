@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"alatyr/internal/router"
 	"alatyr/internal/rules"
 	"alatyr/internal/store"
 )
@@ -187,6 +188,29 @@ func (s *Server) checkRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	d, names := s.opts.Router.Check(q)
 	writeJSON(w, map[string]any{"decision": d, "names": names})
+}
+
+func (s *Server) probeRoute(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Target string `json:"target"`
+		Kind   string `json:"kind"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	target, err := router.ParseProbeURL(req.Target)
+	if err != nil {
+		jsonErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	switch req.Kind {
+	case "http":
+		writeJSON(w, s.opts.Router.ProbeHTTP(r.Context(), target))
+	case "ping":
+		writeJSON(w, s.opts.Router.ProbePing(r.Context(), target.Hostname()))
+	default:
+		jsonErr(w, http.StatusBadRequest, "выберите HTTP или пинг")
+	}
 }
 
 func (s *Server) journal(w http.ResponseWriter, r *http.Request) {

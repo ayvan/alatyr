@@ -58,11 +58,15 @@ type Options struct {
 
 // Relay is a running relay instance.
 type Relay struct {
-	opts     Options
-	upDev    *device.Device
-	upTun    *memTun
-	upPeer   awgconf.Peer
-	upAddr   netip.Addr
+	opts Options
+
+	upDev     *device.Device
+	upTun     *memTun
+	upPeer    awgconf.Peer
+	upAddr    netip.Addr
+	upStarted time.Time
+	internet  atomic.Pointer[InternetStatus]
+
 	nat      *nat.NAT
 	upStack  *stack.Stack
 	inStack  *stack.Stack
@@ -126,6 +130,19 @@ func New(opts Options) (*Relay, error) {
 	if len(up.Peers) != 1 {
 		return nil, fmt.Errorf("upstream config must have exactly one [Peer], got %d", len(up.Peers))
 	}
+	if up.Peers[0].Endpoint == "" {
+		return nil, errors.New("upstream config has no peer Endpoint")
+	}
+	uapi, err := up.ClientUAPI()
+	if err != nil {
+		return nil, fmt.Errorf("upstream config: %w", err)
+	}
+	// ClientUAPI has already validated the peer key.
+	pub, _ := awgconf.KeyToHex(up.Peers[0].PublicKey)
+	var peerKey device.NoisePublicKey
+	if err := peerKey.FromHex(pub); err != nil {
+		return nil, fmt.Errorf("upstream peer key: %w", err)
+	}
 	var upAddr netip.Addr
 	for _, a := range up.Interface.Addresses {
 		if a.Addr().Is4() {
@@ -155,7 +172,6 @@ func New(opts Options) (*Relay, error) {
 	r.upTun = newMemTun("upstream", upMTU, r.fromUpstream)
 	r.nat = nat.New(upAddr, opts.Subnet, opts.Gateway, r.upTun.Deliver)
 	r.nat.Reserve(stackPortLo, stackPortHi)
-	var err error
 	r.upStack, err = stack.New(stack.Options{MTU: upMTU, Addr: upAddr, Output: r.upTun.Deliver,
 		PortLo: stackPortLo, PortHi: stackPortHi})
 	if err != nil {
@@ -185,29 +201,34 @@ func New(opts Options) (*Relay, error) {
 		return nil, fmt.Errorf("inbound netstack: %w", err)
 	}
 
-	uapi, err := up.ClientUAPI()
-	if err != nil {
-		r.nat.Close()
-		return nil, fmt.Errorf("upstream config: %w", err)
-	}
 	r.upDev = device.NewDevice(r.upTun, conn.NewDefaultBind(), newLogger(opts.Debug, "upstream"))
 	if err := r.upDev.IpcSet(uapi); err != nil {
 		r.Close()
 		return nil, fmt.Errorf("upstream device: %w", err)
+	}
+	peer := r.upDev.LookupPeer(peerKey)
+	if peer == nil {
+		r.Close()
+		return nil, errors.New("upstream peer is missing from the device (check that PublicKey is the server key)")
 	}
 	r.upTun.Wake()
 	if err := r.upDev.Up(); err != nil {
 		r.Close()
 		return nil, fmt.Errorf("upstream up: %w", err)
 	}
-	log.Printf("upstream: %s via %s (tunnel address %s, MTU %d)", r.upPeer.Endpoint, r.upPeer.PublicKey, upAddr, upMTU)
+	r.upStarted = time.Now()
+	stats := r.UpstreamStats()
+	log.Printf("upstream: starting handshake with %s (configured endpoint %s, tunnel address %s, MTU %d)", stats.Endpoint, r.upPeer.Endpoint, upAddr, upMTU)
+	if stats.LastHandshake.IsZero() {
+		r.initiateUpstreamHandshake(peer)
+	}
 
 	// A listener that cannot start (e.g. port busy) is not fatal: the
 	// admin can pick another port in the web UI.
 	if err := r.ApplyListeners(opts.Store.Settings().Listeners); err != nil {
 		log.Printf("listeners: %v", err)
 	}
-	go r.reresolveLoop()
+	go r.monitorUpstream(peer, pub)
 	return r, nil
 }
 
@@ -485,37 +506,112 @@ func parseStats(d *device.Device) map[string]PeerStats {
 	return out
 }
 
-// reresolveLoop re-resolves the upstream endpoint host when the handshake
-// goes stale (dynamic DNS, server IP changes).
-func (r *Relay) reresolveLoop() {
-	t := time.NewTicker(time.Minute)
+const (
+	upstreamHandshakeTimeout = 15 * time.Second
+	upstreamHandshakeMaxAge  = 3 * time.Minute
+	upstreamRetryInterval    = time.Minute
+)
+
+// UpstreamStatus reports the handshake state and the peer counters used to
+// determine it.
+func (r *Relay) UpstreamStatus() (string, PeerStats) {
+	st := r.UpstreamStats()
+	switch {
+	case !st.LastHandshake.IsZero() && time.Since(st.LastHandshake) < upstreamHandshakeMaxAge:
+		return "connected", st
+	case !st.LastHandshake.IsZero():
+		return "stale", st
+	case time.Since(r.upStarted) < upstreamHandshakeTimeout:
+		return "connecting", st
+	default:
+		return "timeout", st
+	}
+}
+
+func (r *Relay) initiateUpstreamHandshake(peer *device.Peer) {
+	if err := peer.SendHandshakeInitiation(false); err != nil {
+		log.Printf("upstream: could not initiate handshake with %s: %v", r.upPeer.Endpoint, err)
+	}
+}
+
+// monitorUpstream reports changes in the handshake state and retries even
+// when no client traffic is routed through the VPN.
+func (r *Relay) monitorUpstream(peer *device.Peer, pub string) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	t := time.NewTicker(time.Second)
 	defer t.Stop()
-	last := ""
+	lastStatus := "connecting"
+	lastAttempt := r.upStarted
+	var lastCheck time.Time
+	results := make(chan *InternetStatus, 1)
+	checking := false
 	for {
 		select {
 		case <-r.stop:
 			return
+		case result := <-results:
+			checking = false
+			if state, _ := r.UpstreamStatus(); state == "connected" {
+				r.reportUpstreamInternet(result)
+			}
+			continue
 		case <-t.C:
 		}
-		st := r.UpstreamStats()
-		if !st.LastHandshake.IsZero() && time.Since(st.LastHandshake) < 3*time.Minute {
+		status, st := r.UpstreamStatus()
+		if status != lastStatus {
+			switch status {
+			case "connected":
+				log.Printf("upstream: handshake completed with %s", st.Endpoint)
+			case "timeout":
+				log.Printf("upstream: no handshake with %s after %s (tx_bytes=%d, rx_bytes=%d); will keep retrying",
+					st.Endpoint, upstreamHandshakeTimeout, st.TxBytes, st.RxBytes)
+			case "stale":
+				log.Printf("upstream: last handshake with %s was %s ago; retrying", st.Endpoint, time.Since(st.LastHandshake).Round(time.Second))
+			}
+			lastStatus = status
+		}
+		if status == "connected" {
+			// Besides reporting reachability, this check sends traffic through
+			// the tunnel every minute, which makes the device rekey before the
+			// handshake goes stale. Without it an idle upstream turns "stale"
+			// after upstreamHandshakeMaxAge.
+			if !checking && time.Since(lastCheck) >= time.Minute {
+				checking = true
+				lastCheck = time.Now()
+				go func() { results <- r.checkUpstreamInternet(ctx) }()
+			}
 			continue
 		}
-		ep, err := awgconf.ResolveEndpoint(r.upPeer.Endpoint)
-		if err != nil {
-			log.Printf("upstream: resolve %s: %v", r.upPeer.Endpoint, err)
-			continue
+		r.internet.Store(nil)
+		lastCheck = time.Time{}
+		if (status == "timeout" || status == "stale") && time.Since(lastAttempt) >= upstreamRetryInterval {
+			r.refreshUpstreamEndpoint(pub, st.Endpoint)
+			select {
+			case <-r.stop:
+				return
+			default:
+			}
+			r.initiateUpstreamHandshake(peer)
+			lastAttempt = time.Now()
 		}
-		if ep == st.Endpoint || ep == last {
-			continue
-		}
-		last = ep
-		pub, _ := awgconf.KeyToHex(r.upPeer.PublicKey)
-		if err := r.upDev.IpcSet(fmt.Sprintf("public_key=%s\nupdate_only=true\nendpoint=%s\n", pub, ep)); err != nil {
-			log.Printf("upstream: update endpoint: %v", err)
-		} else {
-			log.Printf("upstream: endpoint re-resolved to %s", ep)
-		}
+	}
+}
+
+// refreshUpstreamEndpoint tracks changes to a dynamic DNS address.
+func (r *Relay) refreshUpstreamEndpoint(pub, current string) {
+	ep, err := awgconf.ResolveEndpoint(r.upPeer.Endpoint)
+	if err != nil {
+		log.Printf("upstream: resolve %s: %v", r.upPeer.Endpoint, err)
+		return
+	}
+	if ep == current {
+		return
+	}
+	if err := r.upDev.IpcSet(fmt.Sprintf("public_key=%s\nupdate_only=true\nendpoint=%s\n", pub, ep)); err != nil {
+		log.Printf("upstream: update endpoint: %v", err)
+	} else {
+		log.Printf("upstream: endpoint re-resolved to %s", ep)
 	}
 }
 
@@ -534,6 +630,11 @@ func (r *Relay) DialTCP(ctx context.Context, dst netip.AddrPort) (net.Conn, erro
 // DialUDP opens a UDP socket through the tunnel.
 func (r *Relay) DialUDP(dst netip.AddrPort) (net.Conn, error) {
 	return r.upStack.DialUDP(dst)
+}
+
+// Ping sends an ICMP echo through the upstream tunnel.
+func (r *Relay) Ping(ctx context.Context, dst netip.Addr) (time.Duration, error) {
+	return r.upStack.Ping(ctx, dst)
 }
 
 const (
@@ -612,6 +713,16 @@ func (r *Relay) fromUpstream(pkt []byte) {
 		return
 	}
 	proto := pkt[9]
+	if proto == protoICMP {
+		h := int(pkt[0]&0x0f) * 4
+		if h >= 20 && len(pkt) >= h+8 && pkt[h] == 0 && binary.BigEndian.Uint16(pkt[6:8])&0x1fff == 0 {
+			id := binary.BigEndian.Uint16(pkt[h+4 : h+6])
+			if id >= stackPortLo && id <= stackPortHi {
+				r.upStack.Inject(pkt)
+				return
+			}
+		}
+	}
 	if proto != protoTCP && proto != protoUDP {
 		r.nat.FromOutside(pkt)
 		return
