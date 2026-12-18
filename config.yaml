@@ -24,6 +24,13 @@ public_host: ""
 #   awg3: 51823   # AmneziaWG 3.1
 #   wg: 51820     # plain WireGuard (no obfuscation, easy to block by DPI).
 #                 # Not listed = off, but a random port is prefilled in the web UI.
+#   openconnect: 4443  # OpenConnect / AnyConnect: TLS on this TCP port, DTLS on
+#                      # the same UDP port; not listed = off.
+
+# OpenConnect TLS certificate (PEM). Without it a self-signed certificate is
+# generated; clients accept it by its pin-sha256 shown in the web UI.
+# openconnect_cert: cert.pem
+# openconnect_key: key.pem
 
 # Users' internal subnet; .1 is the relay itself.
 subnet: 10.66.66.0/24

@@ -33,10 +33,16 @@ type Config struct {
 	DNS []string `yaml:"dns"`
 	// MTU for user configs (default: upstream MTU or 1280).
 	MTU int `yaml:"mtu"`
-	// Ports maps protocol (awg1, awg2, awg3, wg) to UDP listen port; 0 disables.
+	// Ports maps protocol (awg1, awg2, awg3, wg, openconnect) to its listen
+	// port (UDP, TCP for openconnect); 0 disables.
 	// Without the section every protocol gets a random free port (used only
 	// on the first start, then the saved settings win).
 	Ports map[string]int `yaml:"ports"`
+	// OpenConnectCert and OpenConnectKey are PEM files of a TLS certificate
+	// for OpenConnect (e.g. Let's Encrypt for your domain). Empty: a
+	// self-signed certificate is generated and clients pin its key.
+	OpenConnectCert string `yaml:"openconnect_cert"`
+	OpenConnectKey  string `yaml:"openconnect_key"`
 	// ListsDir caches downloaded rule subscriptions.
 	ListsDir string `yaml:"lists_dir"`
 	// LogLevel: info or debug.
@@ -88,11 +94,14 @@ func Load(path string) (*Config, error) {
 	}
 	for proto, port := range c.Ports {
 		if awgconf.ProtocolTitle(proto) == proto {
-			return nil, fmt.Errorf("ports: unknown protocol %q (use awg1, awg2, awg3, wg)", proto)
+			return nil, fmt.Errorf("ports: unknown protocol %q (use awg1, awg2, awg3, wg, openconnect)", proto)
 		}
 		if port < 0 || port > 65535 {
 			return nil, fmt.Errorf("ports: bad port %d for %s", port, proto)
 		}
+	}
+	if (c.OpenConnectCert == "") != (c.OpenConnectKey == "") {
+		return nil, fmt.Errorf("openconnect_cert and openconnect_key must be set together")
 	}
 	p, err := netip.ParsePrefix(c.Subnet)
 	if err != nil || !p.Addr().Is4() || p.Bits() > 30 {

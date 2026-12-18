@@ -34,6 +34,7 @@ import (
 
 	"alatyr/internal/awgconf"
 	"alatyr/internal/nat"
+	"alatyr/internal/openconnect"
 	"alatyr/internal/stack"
 	"alatyr/internal/store"
 )
@@ -54,6 +55,9 @@ type Options struct {
 	MTU      int
 	Store    *store.Store
 	Debug    bool
+	// OCCertFile and OCKeyFile replace the self-signed OpenConnect
+	// certificate (PEM files).
+	OCCertFile, OCKeyFile string
 }
 
 // Relay is a running relay instance.
@@ -72,7 +76,7 @@ type Relay struct {
 	inStack  *stack.Stack
 	full     atomic.Bool
 	flows    atomic.Value // Flows
-	sinks    sync.Map     // [4]byte user address -> *memTun
+	sinks    sync.Map     // [4]byte user address -> nat.Sink
 	live     sync.Map     // flowKey -> struct{}: flows handled by inStack
 	liveN    atomic.Int64
 	mu       sync.Mutex
@@ -103,8 +107,18 @@ func (r *Relay) track(proto uint8, src, dst netip.AddrPort) func() {
 type inbound struct {
 	proto string
 	port  int
-	dev   *device.Device
+	dev   *device.Device // WireGuard protocols
 	tun   *memTun
+	oc    *openconnect.Server // OpenConnect
+	pin   string
+}
+
+func (ib *inbound) close() {
+	if ib.oc != nil {
+		ib.oc.Close()
+	} else {
+		ib.dev.Close()
+	}
 }
 
 // PeerStats are runtime counters of one AWG peer.
@@ -113,6 +127,9 @@ type PeerStats struct {
 	LastHandshake time.Time `json:"last_handshake"`
 	RxBytes       uint64    `json:"rx_bytes"`
 	TxBytes       uint64    `json:"tx_bytes"`
+	// ConnectedSince is set for OpenConnect users that are online: they
+	// have no handshakes, LastHandshake is their last received packet.
+	ConnectedSince *time.Time `json:"connected_since,omitempty"`
 }
 
 func newLogger(debug bool, prefix string) *device.Logger {
@@ -233,6 +250,9 @@ func New(opts Options) (*Relay, error) {
 }
 
 func (r *Relay) startInbound(proto string, port int) error {
+	if proto == awgconf.ProtoOC {
+		return r.startOpenConnect(port)
+	}
 	srv, err := r.opts.Store.EnsureServer(proto)
 	if err != nil {
 		return err
@@ -281,7 +301,11 @@ func (r *Relay) startInbound(proto string, port int) error {
 // CheckListeners validates a listener set without applying it: ports must be
 // in range, unique, and free (unless already ours).
 func (r *Relay) CheckListeners(ls map[string]store.Listener) error {
-	used := map[int]string{}
+	type key struct {
+		transport string
+		port      int
+	}
+	used := map[key]string{}
 	for _, proto := range awgconf.Protocols {
 		l := ls[proto]
 		if l.Port < 0 || l.Port > 65535 || l.ExternalPort < 0 || l.ExternalPort > 65535 {
@@ -291,19 +315,36 @@ func (r *Relay) CheckListeners(ls map[string]store.Listener) error {
 		if port == 0 {
 			continue
 		}
-		if other, dup := used[port]; dup {
-			return fmt.Errorf("UDP-порт %d указан и для %s, и для %s", port, awgconf.ProtocolTitle(other), awgconf.ProtocolTitle(proto))
+		for _, tr := range strings.Split(awgconf.Transport(proto), "+") {
+			k := key{tr, port}
+			if other, dup := used[k]; dup {
+				return fmt.Errorf("%s-порт %d указан и для %s, и для %s", strings.ToUpper(tr), port, awgconf.ProtocolTitle(other), awgconf.ProtocolTitle(proto))
+			}
+			used[k] = proto
 		}
-		used[port] = proto
 	}
 	r.mu.Lock()
-	ours := map[int]bool{}
+	ours := map[key]bool{}
 	for _, ib := range r.inbound {
-		ours[ib.port] = true
+		for _, tr := range strings.Split(awgconf.Transport(ib.proto), "+") {
+			ours[key{tr, ib.port}] = true
+		}
 	}
 	r.mu.Unlock()
-	for port, proto := range used {
-		if ours[port] {
+	for k, proto := range used {
+		port := k.port
+		if ours[k] {
+			continue
+		}
+		if k.transport == "udp" && proto == awgconf.ProtoOC {
+			continue // optional for OpenConnect: without it, DTLS is just off
+		}
+		if k.transport == "tcp" {
+			ln, err := net.Listen("tcp", ":"+strconv.Itoa(port))
+			if err != nil {
+				return fmt.Errorf("%s: TCP-порт %d уже занят другой программой", awgconf.ProtocolTitle(proto), port)
+			}
+			ln.Close()
 			continue
 		}
 		// The AWG bind listens on udp4 and udp6 separately; probe IPv4,
@@ -331,8 +372,9 @@ func (r *Relay) ApplyListeners(ls map[string]store.Listener) error {
 		r.mu.Unlock()
 		switch {
 		case ib == nil:
-		case want == 0:
-			ib.dev.Close()
+		case want == 0 || (want != ib.port && ib.oc != nil):
+			// OpenConnect is restarted on a new port by the loop below.
+			ib.close()
 			r.mu.Lock()
 			delete(r.inbound, proto)
 			r.mu.Unlock()
@@ -388,8 +430,8 @@ func (r *Relay) AddUser(u store.User) error {
 	r.mu.Lock()
 	ib := r.inbound[u.Protocol]
 	r.mu.Unlock()
-	if ib == nil {
-		return nil // loaded when the protocol gets enabled
+	if ib == nil || ib.oc != nil {
+		return nil // loaded when the protocol gets enabled; OpenConnect reads the store
 	}
 	s, err := peerUAPI(u)
 	if err != nil {
@@ -410,6 +452,10 @@ func (r *Relay) RemoveUser(u store.User) error {
 		}
 	}
 	if ib == nil {
+		return nil
+	}
+	if ib.oc != nil {
+		ib.oc.Kick(u.PublicKey)
 		return nil
 	}
 	pub, err := awgconf.KeyToHex(u.PublicKey)
@@ -453,6 +499,16 @@ func (r *Relay) UserStats() map[string]PeerStats {
 	r.mu.Unlock()
 	out := map[string]PeerStats{}
 	for _, ib := range ibs {
+		if ib.oc != nil {
+			for k, v := range ib.oc.Stats() {
+				st := PeerStats{Endpoint: v.Endpoint, LastHandshake: v.Last, RxBytes: v.RxBytes, TxBytes: v.TxBytes}
+				if !v.Since.IsZero() {
+					st.ConnectedSince = &v.Since
+				}
+				out[k] = st
+			}
+			continue
+		}
 		for k, v := range parseStats(ib.dev) {
 			out[k] = v
 		}
@@ -644,7 +700,7 @@ const (
 )
 
 // fromUser dispatches a packet decrypted by an inbound device.
-func (r *Relay) fromUser(pkt []byte, sink *memTun) {
+func (r *Relay) fromUser(pkt []byte, sink nat.Sink) {
 	if len(pkt) < 20 || pkt[0]>>4 != 4 {
 		return
 	}
@@ -662,7 +718,7 @@ func (r *Relay) fromUser(pkt []byte, sink *memTun) {
 	if dst != r.opts.Gateway && r.opts.Subnet.Contains(dst) {
 		return // no user-to-user traffic
 	}
-	if v, ok := r.sinks.Load(src.As4()); !ok || v.(*memTun) != sink {
+	if v, ok := r.sinks.Load(src.As4()); !ok || v.(nat.Sink) != sink {
 		r.sinks.Store(src.As4(), sink)
 	}
 	r.inStack.Inject(pkt)
@@ -702,7 +758,7 @@ func (r *Relay) toUser(pkt []byte) {
 		return
 	}
 	if v, ok := r.sinks.Load([4]byte(pkt[16:20])); ok {
-		v.(*memTun).Deliver(pkt)
+		v.(nat.Sink).Deliver(pkt)
 	}
 }
 
@@ -752,7 +808,7 @@ func (r *Relay) Close() {
 		close(r.stop)
 		r.mu.Lock()
 		for _, ib := range r.inbound {
-			ib.dev.Close()
+			ib.close()
 		}
 		r.mu.Unlock()
 		if r.upDev != nil {

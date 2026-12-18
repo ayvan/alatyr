@@ -27,6 +27,8 @@ type Options struct {
 	Store    *store.Store
 	ListsDir string
 	Debug    bool
+	// OCCertFile and OCKeyFile: optional OpenConnect certificate.
+	OCCertFile, OCKeyFile string
 }
 
 // App is the running service.
@@ -45,6 +47,7 @@ type App struct {
 func New(o Options) (*App, error) {
 	rl, err := relay.New(relay.Options{
 		Upstream: o.Upstream, Subnet: o.Subnet, Gateway: o.Gateway, MTU: o.MTU, Store: o.Store, Debug: o.Debug,
+		OCCertFile: o.OCCertFile, OCKeyFile: o.OCKeyFile,
 	})
 	if err != nil {
 		return nil, err

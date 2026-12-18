@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -77,7 +78,7 @@ func (r *result) warn(name, format string, a ...any) {
 
 func main() {
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: awg-tester [flags] <config.conf | vpn://key>\n\n")
+		fmt.Fprintf(os.Stderr, "usage: awg-tester [flags] <config.conf | vpn://key | openconnect.txt>\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -108,6 +109,9 @@ func loadConfig(arg string) (*awgconf.Config, error) {
 
 func run(arg string) int {
 	r := &result{}
+	if oc, ok := loadOpenConnect(arg); ok {
+		return runOpenConnect(r, oc)
+	}
 	cfg, err := loadConfig(arg)
 	if err != nil {
 		fmt.Println("config:", err)
@@ -196,7 +200,11 @@ func run(arg string) int {
 	}
 	r.ok("handshake", "in %v", time.Since(start).Round(time.Millisecond))
 	time.Sleep(200 * time.Millisecond)
+	return checks(r, tnet, dns, func() (uint64, uint64) { return counters(dev) })
+}
 
+// checks runs the tests common to all tunnel types.
+func checks(r *result, tnet *netstack.Net, dns []netip.Addr, traffic func() (rx, tx uint64)) int {
 	// DNS through the tunnel.
 	host := hostOf(*ipURL)
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
@@ -266,12 +274,13 @@ func run(arg string) int {
 		ping(r, tnet, *pingHost, *pings)
 	}
 
-	// Download.
+	// Download, with pings in parallel: a tunnel that queues too much shows
+	// up as latency growing under load.
 	if *downloadM > 0 {
-		download(r, tnet, *downloadM)
+		download(r, tnet, *downloadM, *pingHost)
 	}
 
-	rx, tx := counters(dev)
+	rx, tx := traffic()
 	fmt.Printf("\ntraffic: received %s, sent %s\n", human(rx), human(tx))
 	if r.failed > 0 {
 		fmt.Printf("RESULT: FAIL (%d check(s) failed)\n", r.failed)
@@ -401,23 +410,88 @@ func ping(r *result, tnet *netstack.Net, host string, n int) {
 	}
 }
 
-func download(r *result, tnet *netstack.Net, mb int) {
+func download(r *result, tnet *netstack.Net, mb int, pingHost string) {
 	url := "http://speed.cloudflare.com/__down?bytes=" + strconv.Itoa(mb*1000000)
 	c := &http.Client{Timeout: 2 * time.Minute, Transport: &http.Transport{DialContext: tnet.DialContext}}
+	done := make(chan struct{})
+	rtts := make(chan []time.Duration, 1)
+	go func() { rtts <- pingUntil(tnet, pingHost, done) }()
 	st := time.Now()
 	resp, err := c.Get(url)
-	if err != nil {
-		r.fail("download", "%v", err)
-		return
+	var n int64
+	if err == nil {
+		n, err = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
 	}
-	n, err := io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
 	d := time.Since(st)
+	close(done)
+	loaded := <-rtts
 	if err != nil || n != int64(mb*1000000) {
 		r.fail("download", "got %s of %d MB: %v", human(uint64(n)), mb, err)
+	} else {
+		r.ok("download", "%d MB in %v = %.1f Mbit/s", mb, d.Round(time.Millisecond), float64(n*8)/d.Seconds()/1e6)
+	}
+	lost := 0
+	var got []time.Duration
+	for _, x := range loaded {
+		if x < 0 {
+			lost++
+		} else {
+			got = append(got, x)
+		}
+	}
+	if len(loaded) == 0 {
 		return
 	}
-	r.ok("download", "%d MB in %v = %.1f Mbit/s", mb, d.Round(time.Millisecond), float64(n*8)/d.Seconds()/1e6)
+	slices.Sort(got)
+	if len(got) == 0 {
+		r.fail("load-ping", "%s: no replies during the download (%d sent)", pingHost, lost)
+		return
+	}
+	med, max := got[len(got)/2].Round(time.Millisecond), got[len(got)-1].Round(time.Millisecond)
+	msg := fmt.Sprintf("%s during the download: median %v, max %v, lost %d/%d", pingHost, med, max, lost, len(loaded))
+	if med > 300*time.Millisecond || lost*5 > len(loaded) {
+		r.warn("load-ping", "%s (latency grows under load: pages will feel slow)", msg)
+	} else {
+		r.ok("load-ping", "%s", msg)
+	}
+}
+
+// pingUntil pings host every 250 ms until done; lost pings are -1.
+func pingUntil(tnet *netstack.Net, host string, done <-chan struct{}) []time.Duration {
+	target, err := netip.ParseAddr(host)
+	if err != nil {
+		return nil
+	}
+	var out []time.Duration
+	for i := 0; ; i++ {
+		select {
+		case <-done:
+			return out
+		default:
+		}
+		pc, err := tnet.DialPingAddr(netip.Addr{}, target)
+		if err != nil {
+			return out
+		}
+		pkt := []byte{8, 0, 0, 0, 0x13, 0x38, byte(i >> 8), byte(i), 'l', 'o', 'a', 'd'}
+		pc.SetDeadline(time.Now().Add(2 * time.Second))
+		st := time.Now()
+		rtt := time.Duration(-1)
+		if _, err := pc.Write(pkt); err == nil {
+			buf := make([]byte, 1500)
+			if _, err := pc.Read(buf); err == nil {
+				rtt = time.Since(st)
+			}
+		}
+		pc.Close()
+		out = append(out, rtt)
+		select {
+		case <-done:
+			return out
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
 }
 
 func waitHandshake(dev *device.Device, timeout time.Duration) time.Time {

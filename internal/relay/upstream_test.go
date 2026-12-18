@@ -1,8 +1,13 @@
 package relay
 
 import (
+	"bufio"
 	"context"
+	"crypto/tls"
+	"encoding/binary"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -173,4 +178,115 @@ func TestUpstreamHandshakesWithoutTraffic(t *testing.T) {
 		}
 		t.Fatal("automatic internet check did not run")
 	})
+	t.Run("openconnect", func(t *testing.T) {
+		probe, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ocPort := probe.Addr().(*net.TCPAddr).Port
+		probe.Close()
+		settings := st.Settings()
+		settings.Listeners = map[string]store.Listener{awgconf.ProtoOC: {Port: ocPort}}
+		if err := st.SetSettings(settings); err != nil {
+			t.Fatal(err)
+		}
+		if err := relay.ApplyListeners(settings.Listeners); err != nil {
+			t.Fatal(err)
+		}
+		pin := relay.OpenConnectPin()
+		if !strings.HasPrefix(pin, "pin-sha256:") {
+			t.Fatalf("pin: %q", pin)
+		}
+		user, err := st.AddUser("Телек", awgconf.ProtoOC)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if user.Login != "telek" || len(user.Password) != 16 {
+			t.Fatalf("credentials: %q %q", user.Login, user.Password)
+		}
+
+		dialTLS := func() *tls.Conn {
+			c, err := tls.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", ocPort), &tls.Config{InsecureSkipVerify: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { c.Close() })
+			return c
+		}
+		c := dialTLS()
+		body := `<config-auth client="vpn" type="auth-reply"><auth><username>` + user.Login +
+			`</username><password>` + user.Password + `</password></auth></config-auth>`
+		req, _ := http.NewRequest(http.MethodPost, "https://vpn/", strings.NewReader(body))
+		req.Write(c)
+		resp, err := http.ReadResponse(bufio.NewReader(c), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cookie string
+		for _, ck := range resp.Cookies() {
+			if ck.Name == "webvpn" {
+				cookie = ck.Value
+			}
+		}
+		if cookie == "" {
+			t.Fatalf("login failed: %d", resp.StatusCode)
+		}
+
+		c = dialTLS()
+		fmt.Fprintf(c, "CONNECT /CSCOSSLC/tunnel HTTP/1.1\r\nHost: vpn\r\nCookie: webvpn=%s\r\n\r\n", cookie)
+		br := bufio.NewReader(c)
+		resp, err = http.ReadResponse(br, &http.Request{Method: http.MethodConnect})
+		if err != nil || resp.StatusCode != 200 || resp.Header.Get("X-CSTP-Address") != user.Address {
+			t.Fatalf("CONNECT: %v %+v", err, resp)
+		}
+
+		// ICMP echo from the user to the server behind the upstream tunnel.
+		pkt := make([]byte, 36)
+		pkt[0], pkt[8], pkt[9] = 0x45, 64, 1
+		binary.BigEndian.PutUint16(pkt[2:4], uint16(len(pkt)))
+		copy(pkt[12:16], netip.MustParseAddr(user.Address).AsSlice())
+		copy(pkt[16:20], serverIP.AsSlice())
+		binary.BigEndian.PutUint16(pkt[10:12], inetChecksum(pkt[:20]))
+		pkt[20] = 8 // echo request
+		binary.BigEndian.PutUint16(pkt[24:26], 0x4242)
+		binary.BigEndian.PutUint16(pkt[26:28], 1)
+		copy(pkt[28:], "alatyr!!")
+		binary.BigEndian.PutUint16(pkt[22:24], inetChecksum(pkt[20:]))
+		frame := append([]byte{'S', 'T', 'F', 1, 0, byte(len(pkt)), 0, 0}, pkt...)
+		if _, err := c.Write(frame); err != nil {
+			t.Fatal(err)
+		}
+		c.SetReadDeadline(time.Now().Add(5 * time.Second))
+		for {
+			var hdr [8]byte
+			if _, err := io.ReadFull(br, hdr[:]); err != nil {
+				t.Fatalf("no echo reply through OpenConnect: %v", err)
+			}
+			p := make([]byte, binary.BigEndian.Uint16(hdr[4:6]))
+			if _, err := io.ReadFull(br, p); err != nil {
+				t.Fatal(err)
+			}
+			if hdr[6] == 0 && len(p) >= 28 && p[9] == 1 && p[20] == 0 &&
+				netip.AddrFrom4([4]byte(p[16:20])).String() == user.Address && string(p[28:]) == "alatyr!!" {
+				break
+			}
+		}
+		if stats := relay.UserStats()[user.PublicKey]; stats.RxBytes == 0 || stats.TxBytes == 0 {
+			t.Fatalf("user stats: %+v", stats)
+		}
+	})
+}
+
+func inetChecksum(b []byte) uint16 {
+	var sum uint32
+	for i := 0; i+1 < len(b); i += 2 {
+		sum += uint32(b[i])<<8 | uint32(b[i+1])
+	}
+	if len(b)%2 == 1 {
+		sum += uint32(b[len(b)-1]) << 8
+	}
+	for sum > 0xffff {
+		sum = sum>>16 + sum&0xffff
+	}
+	return ^uint16(sum)
 }

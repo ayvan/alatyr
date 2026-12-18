@@ -88,10 +88,17 @@ func run(cfgPath string) error {
 	for proto, port := range cfg.Ports {
 		defaults.Listeners[proto] = store.Listener{Port: port}
 	}
-	// Plain WireGuard is opt-in: unless config.yaml lists it, it starts
-	// disabled with a random port prefilled for the web UI.
-	if _, ok := cfg.Ports[awgconf.ProtoWG]; !ok {
-		defaults.Listeners[awgconf.ProtoWG] = store.Listener{Port: freePort(cfg.Ports), Disabled: true}
+	// Plain WireGuard and OpenConnect are opt-in: unless config.yaml lists
+	// them, they start disabled with a random port prefilled for the web UI.
+	for _, proto := range []string{awgconf.ProtoWG, awgconf.ProtoOC} {
+		if _, ok := cfg.Ports[proto]; !ok {
+			taken := map[string]int{}
+			for p, l := range defaults.Listeners {
+				taken[p] = l.Port
+			}
+			port := freePort(taken)
+			defaults.Listeners[proto] = store.Listener{Port: port, Disabled: true}
+		}
 	}
 	// dns (config.yaml or vpn.conf) is the initial resolver for names routed
 	// to the tunnel; it is edited in the web UI afterwards.
@@ -103,7 +110,7 @@ func run(cfgPath string) error {
 		log.Printf("imported users and settings from relay-data.json (re-vpnator)")
 	}
 
-	a, err := app.New(app.Options{
+	appOpts := app.Options{
 		Upstream: up,
 		Subnet:   cfg.SubnetPrefix(),
 		Gateway:  cfg.Gateway(),
@@ -111,7 +118,11 @@ func run(cfgPath string) error {
 		Store:    st,
 		ListsDir: cfg.Path(cfg.ListsDir),
 		Debug:    cfg.LogLevel == "debug",
-	})
+	}
+	if cfg.OpenConnectCert != "" {
+		appOpts.OCCertFile, appOpts.OCKeyFile = cfg.Path(cfg.OpenConnectCert), cfg.Path(cfg.OpenConnectKey)
+	}
+	a, err := app.New(appOpts)
 	if err != nil {
 		return err
 	}

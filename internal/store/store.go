@@ -8,10 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +22,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"alatyr/internal/awgconf"
+	"alatyr/internal/openconnect"
 )
 
 // Server is the listening identity of one inbound protocol.
@@ -26,19 +30,25 @@ type Server struct {
 	PrivateKey string            `json:"private_key"`
 	PublicKey  string            `json:"public_key"`
 	Params     map[string]string `json:"params"`
+	// CertPEM and KeyPEM are the self-signed TLS identity of OpenConnect.
+	CertPEM string `json:"cert_pem,omitempty"`
+	KeyPEM  string `json:"key_pem,omitempty"`
 }
 
 // User is a relay client.
 type User struct {
-	ID           string    `json:"id"`
-	Name         string    `json:"name"`
-	Protocol     string    `json:"protocol"`
-	PrivateKey   string    `json:"private_key"`
-	PublicKey    string    `json:"public_key"`
-	PresharedKey string    `json:"preshared_key"`
-	Address      string    `json:"address"`
-	Disabled     bool      `json:"disabled"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Protocol     string `json:"protocol"`
+	PrivateKey   string `json:"private_key"`
+	PublicKey    string `json:"public_key"`
+	PresharedKey string `json:"preshared_key"`
+	Address      string `json:"address"`
+	// Login and Password authenticate OpenConnect users.
+	Login     string    `json:"login,omitempty"`
+	Password  string    `json:"password,omitempty"`
+	Disabled  bool      `json:"disabled"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // Listener holds the ports of one inbound protocol.
@@ -213,6 +223,11 @@ func (s *Store) EnsureServer(proto string) (*Server, error) {
 		return nil, err
 	}
 	srv := &Server{PrivateKey: priv, PublicKey: pub, Params: params}
+	if proto == awgconf.ProtoOC {
+		if srv.CertPEM, srv.KeyPEM, err = openconnect.GenerateCert(); err != nil {
+			return nil, err
+		}
+	}
 	s.d.Servers[proto] = srv
 	if err := s.saveLocked(); err != nil {
 		return nil, err
@@ -302,6 +317,13 @@ func (s *Store) AddUser(name, proto string) (User, error) {
 	if err != nil {
 		return User{}, err
 	}
+	var login, password string
+	if proto == awgconf.ProtoOC {
+		login = s.freeLoginLocked(name)
+		if password, err = randomPassword(); err != nil {
+			return User{}, err
+		}
+	}
 	u := &User{
 		ID:           hex.EncodeToString(idb[:]),
 		Name:         name,
@@ -310,6 +332,8 @@ func (s *Store) AddUser(name, proto string) (User, error) {
 		PublicKey:    pub,
 		PresharedKey: psk,
 		Address:      addr.String(),
+		Login:        login,
+		Password:     password,
 		CreatedAt:    time.Now().UTC(),
 	}
 	s.d.Users = append(s.d.Users, u)
@@ -394,4 +418,62 @@ func (u User) ClientConfig(srv *Server, endpoint string, dns []string, mtu int) 
 		}},
 	}
 	return cfg.Render(), nil
+}
+
+var translit = map[rune]string{
+	'а': "a", 'б': "b", 'в': "v", 'г': "g", 'д': "d", 'е': "e", 'ё': "e", 'ж': "zh", 'з': "z", 'и': "i",
+	'й': "y", 'к': "k", 'л': "l", 'м': "m", 'н': "n", 'о': "o", 'п': "p", 'р': "r", 'с': "s", 'т': "t",
+	'у': "u", 'ф': "f", 'х': "h", 'ц': "ts", 'ч': "ch", 'ш': "sh", 'щ': "sch", 'ъ': "", 'ы': "y", 'ь': "",
+	'э': "e", 'ю': "yu", 'я': "ya", 'і': "i", 'ї': "yi", 'є': "ye", 'ґ': "g",
+}
+
+var unsafeName = regexp.MustCompile(`[^a-z0-9_.-]+`)
+
+// Slug turns a user name into lowercase ASCII [a-z0-9_.-] (Cyrillic is
+// transliterated); the result may be empty.
+func Slug(name string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(name) {
+		if t, ok := translit[r]; ok {
+			b.WriteString(t)
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return strings.Trim(unsafeName.ReplaceAllString(b.String(), "_"), "_.-")
+}
+
+// freeLoginLocked derives a unique OpenConnect login from a user name.
+func (s *Store) freeLoginLocked(name string) string {
+	base := Slug(name)
+	if len(base) > 32 {
+		base = base[:32]
+	}
+	if base == "" {
+		base = "user"
+	}
+	taken := map[string]bool{}
+	for _, u := range s.d.Users {
+		taken[u.Login] = true
+	}
+	login := base
+	for i := 2; taken[login]; i++ {
+		login = base + "-" + strconv.Itoa(i)
+	}
+	return login
+}
+
+// randomPassword returns 16 characters without look-alikes (easy to type
+// into a router or TV).
+func randomPassword() (string, error) {
+	const alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"
+	out := make([]byte, 16)
+	for i := range out {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
+		if err != nil {
+			return "", err
+		}
+		out[i] = alphabet[n.Int64()]
+	}
+	return string(out), nil
 }

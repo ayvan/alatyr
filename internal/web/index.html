@@ -174,7 +174,7 @@
     <section class="card">
       <h2>Пользователи</h2>
       <table>
-        <thead><tr><th>Имя</th><th>Протокол</th><th>Адрес</th><th>Рукопожатие</th><th>Трафик ↓/↑</th><th></th></tr></thead>
+        <thead><tr><th>Имя</th><th>Протокол</th><th>Адрес</th><th>Рукопожатие / сессия</th><th>Трафик ↓/↑</th><th></th></tr></thead>
         <tbody id="users"></tbody>
       </table>
       <p id="noUsers" class="muted hidden">Пока никого. Создайте первого пользователя выше.</p>
@@ -185,8 +185,8 @@
 <dialog id="shareDlg">
   <h2 id="shareTitle" style="margin-top:0"></h2>
   <p id="shareEp" style="margin-top:-6px"></p>
-  <div class="share">
-    <div>
+  <div class="share" id="shareGrid">
+    <div id="qrCol">
       <div class="tabs">
         <button type="button" data-qr="conf" class="on">QR: конфиг</button>
         <button type="button" data-qr="url" class="awgOnly">QR: vpn://</button>
@@ -204,8 +204,11 @@
       <textarea id="shareConf" readonly style="min-height:180px"></textarea>
       <div class="btns">
         <button type="button" id="copyConf" class="ghost">Скопировать конфиг</button>
-        <a id="dlConf"><button type="button" class="ghost">Скачать .conf</button></a>
+        <a id="dlConf"><button type="button" class="ghost" id="dlBtn">Скачать .conf</button></a>
       </div>
+      <div class="hint hidden" id="ocHint">Клиент: OpenConnect или Cisco AnyConnect (протокол AnyConnect), в роутере — подключение типа OpenConnect.
+        Укажите сервер, логин и пароль. Сертификат сервера самоподписанный: если клиент спрашивает, доверять ли ему, сверьте отпечаток
+        <b>pin-sha256</b> из текста выше (в консольном openconnect — параметр <code>--servercert</code>).</div>
     </div>
   </div>
   <div class="btns" style="justify-content:flex-end"><button type="button" class="ghost" id="closeDlg">Закрыть</button></div>
@@ -296,16 +299,16 @@ function renderSettings(box, d) {
       <div data-f="hoststate"></div>
     </div>
     <table class="ports">
-      <thead><tr><th>Протокол</th><th>Внутренний UDP-порт</th><th>Внешний порт (в конфиге)</th></tr></thead>
+      <thead><tr><th>Протокол</th><th>Внутренний порт</th><th>Внешний порт (в конфиге)</th></tr></thead>
       <tbody>${d.listeners.map(l => `
         <tr data-proto="${esc(l.protocol)}">
-          <td><label><input type="checkbox" data-f="on" ${l.disabled ? '' : 'checked'}>${esc(l.title)}</label></td>
+          <td><label><input type="checkbox" data-f="on" ${l.disabled ? '' : 'checked'}>${esc(l.title)} <span class="muted">${esc(l.transport.toUpperCase())}</span></label></td>
           <td><input type="number" min="1" max="65535" data-f="port" value="${l.port || ''}" placeholder="напр. 51822"></td>
           <td><input type="number" min="1" max="65535" data-f="ext" value="${l.port && l.external_port !== l.port ? l.external_port : ''}" placeholder="= внутреннему"></td>
         </tr>`).join('')}
       </tbody>
     </table>
-    <div class="hint">Внутренний — порт, который слушает ретранслятор. Внешний — порт, проброшенный на роутере на этот внутренний (если проброса нет — оставьте пустым). Смена внешнего адреса или порта требует заново выдать конфиги юзерам этого протокола.<br>WireGuard — обычный протокол без обфускации: подходит для штатного приложения WireGuard и роутеров (Keenetic, MikroTik, OpenWrt), но легко распознаётся и блокируется DPI.</div>`;
+    <div class="hint">Внутренний — порт, который слушает ретранслятор. Внешний — порт, проброшенный на роутере на этот внутренний (если проброса нет — оставьте пустым). Смена внешнего адреса или порта требует заново выдать конфиги юзерам этого протокола.<br>WireGuard — обычный протокол без обфускации: подходит для штатного приложения WireGuard и роутеров (Keenetic, MikroTik, OpenWrt), но легко распознаётся и блокируется DPI.<br>OpenConnect (Cisco AnyConnect) — вход по логину и паролю, управление по <b>TCP</b>, данные по <b>UDP</b> (DTLS) с тем же номером порта: для роутеров и устройств с клиентом OpenConnect.</div>`;
   const host = box.querySelector('[data-f=host]');
   const state = box.querySelector('[data-f=hoststate]');
   const showState = () => {
@@ -352,14 +355,14 @@ function renderForwarding(d) {
     </div>
     ${rows.length ? `<table>
       <thead><tr><th>Название правила</th><th>Протокол</th><th>Внешний порт</th><th>Внутренний IP</th><th>Внутренний порт</th></tr></thead>
-      <tbody>${rows.map(l => `<tr><td>alatyr ${esc(l.protocol)}</td><td><b>UDP</b></td><td><b>${l.external_port}</b></td><td><b>${esc(ip)}</b></td><td><b>${l.port}</b></td></tr>`).join('')}</tbody>
+      <tbody>${rows.map(l => `<tr><td>alatyr ${esc(l.protocol)}</td><td><b>${esc(l.transport.toUpperCase())}</b></td><td><b>${l.external_port}</b></td><td><b>${esc(ip)}</b></td><td><b>${l.port}</b></td></tr>`).join('')}</tbody>
     </table>` : '<p class="muted">Нет включённых протоколов.</p>'}
     <div class="hint" style="margin-top:10px">
-      • Протокол — только <b>UDP</b>. Веб-интерфейс (TCP ${location.port || 80}) пробрасывать не нужно и небезопасно.<br>
+      • Протокол (<b>UDP</b> или <b>TCP</b>) — как в таблице. Веб-интерфейс (TCP ${location.port || 80}) пробрасывать не нужно и небезопасно.<br>
       • Закрепите IP ${esc(ip)} за этим компьютером (DHCP-резервирование / «статический IP» в роутере), иначе после перезагрузки он может смениться и проброс перестанет работать.<br>
       • В «Настройках подключения» впишите внешний IP или домен (DDNS) роутера — он попадёт в конфиги. Внешние порты там же.<br>
       • Если внешний IP в настройках WAN роутера отличается от определённого кнопкой «Определить мой внешний IP» (или начинается с 10., 100.64–127., 172.16–31., 192.168.) — у провайдера CGNAT, проброс не заработает: нужен «белый» IP у провайдера.<br>
-      • Разрешите входящие UDP-порты ${rows.map(l => l.port).join(', ') || '—'} в файрволе этого компьютера.
+      • Разрешите входящие порты ${rows.map(l => l.transport.toUpperCase() + ' ' + l.port).join(', ') || '—'} в файрволе этого компьютера.
     </div>`;
 }
 
@@ -422,7 +425,7 @@ function renderStatus(st) {
     <div class="kv"><span>Трафик ↓/↑</span><b>${bytes(s.rx_bytes)} / ${bytes(s.tx_bytes)}</b></div>
     <div class="kv"><span>NAT-сессий (ping${st.mode === 'full' ? ' и весь трафик' : ''})</span><b>${st.nat_mappings}</b></div>
     <div class="kv"><span>Адрес для клиентов</span><b>${esc(st.public_host)}</b></div>
-    <div class="kv"><span>Порты (UDP): внутренний → в конфигах</span><b>${all.map(l => esc(l.title) + ': ' + (l.running ? l.port + (l.external_port !== l.port ? ' → ' + l.external_port : '') : (l.disabled ? 'выключен' : l.port + ' — не запущен (порт занят?)'))).join('<br>')}</b></div>`;
+    <div class="kv"><span>Порты: внутренний → в конфигах</span><b>${all.map(l => esc(l.title) + ' (' + esc(l.transport.toUpperCase()) + '): ' + (l.running ? l.port + (l.external_port !== l.port ? ' → ' + l.external_port : '') : (l.disabled ? 'выключен' : l.port + ' — не запущен (порт занят?)'))).join('<br>')}</b></div>`;
   renderInternetStatus(st.upstream);
   const sel = $('uproto');
   const key = listeners.map(l => l.protocol).join();
@@ -457,9 +460,14 @@ function renderUsers(users) {
   $('noUsers').classList.toggle('hidden', users.length > 0);
   $('users').innerHTML = users.map(u => {
     const s = u.stats || {};
-    const hs = ago(s.last_handshake);
+    // OpenConnect has no handshakes: show how long the session has been up.
+    const oc = u.protocol === 'openconnect';
+    const hs = !oc ? ago(s.last_handshake)
+      : s.connected_since ? 'подключён ' + ago(s.connected_since)
+      : ago(s.last_handshake) ? 'отключён, был ' + ago(s.last_handshake) : null;
+    const online = oc ? !!s.connected_since : fresh(s.last_handshake);
     return `<tr>
-      <td><i class="dot ${u.disabled ? '' : (fresh(s.last_handshake) ? 'ok' : '')}"></i>${esc(u.name)}${u.disabled ? ' <span class="muted">(выключен)</span>' : ''}</td>
+      <td><i class="dot ${u.disabled ? '' : (online ? 'ok' : '')}"></i>${esc(u.name)}${u.disabled ? ' <span class="muted">(выключен)</span>' : ''}</td>
       <td>${esc(u.title)}</td>
       <td>${esc(u.address)}</td>
       <td class="muted">${esc(hs || 'никогда')}</td>
@@ -718,18 +726,25 @@ async function openShare(id) {
   const d = await api('GET', `/api/users/${id}/share`);
   shareId = id;
   shareWG = d.protocol === 'wg';
-  document.querySelectorAll('#shareDlg .awgOnly').forEach(el => el.classList.toggle('hidden', shareWG));
-  $('confLabel').textContent = shareWG
+  const oc = d.protocol === 'openconnect';
+  document.querySelectorAll('#shareDlg .awgOnly').forEach(el => el.classList.toggle('hidden', shareWG || oc));
+  $('qrCol').classList.toggle('hidden', oc);
+  $('shareGrid').style.gridTemplateColumns = oc ? '1fr' : '';
+  $('ocHint').classList.toggle('hidden', !oc);
+  $('dlBtn').textContent = oc ? 'Скачать .txt' : 'Скачать .conf';
+  $('confLabel').textContent = oc
+    ? 'Данные для подключения OpenConnect'
+    : shareWG
     ? 'Конфиг (.conf для WireGuard, AmneziaWG или AmneziaVPN)'
     : 'Конфиг (.conf для AmneziaWG / AmneziaVPN)';
   $('shareTitle').textContent = d.name;
-  $('shareEp').innerHTML = `Сервер в конфиге и QR: <b>${esc(d.endpoint)}</b>` + (d.host_set ? ''
+  $('shareEp').innerHTML = (oc ? `Сервер: <b>${esc(d.server)}</b> · логин <b>${esc(d.login)}</b>` : `Сервер в конфиге и QR: <b>${esc(d.endpoint)}</b>`) + (d.host_set ? ''
     : `<div class="warnbox">⚠ Внешний адрес не задан в «Настройках подключения» — подставлен адрес этой страницы. Из интернета такой конфиг не подключится.</div>`);
-  $('shareUrl').value = d.url;
+  $('shareUrl').value = d.url || '';
   $('shareConf').value = d.config;
   $('dlConf').href = `/api/users/${id}/config`;
   $('dlConf').download = d.filename;
-  setQR('conf');
+  if (!oc) setQR('conf');
   $('shareDlg').showModal();
 }
 function setQR(type) {

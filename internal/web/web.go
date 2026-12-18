@@ -212,6 +212,7 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
 type listenerView struct {
 	Protocol     string `json:"protocol"`
 	Title        string `json:"title"`
+	Transport    string `json:"transport"`
 	Port         int    `json:"port"`
 	ExternalPort int    `json:"external_port"`
 	Disabled     bool   `json:"disabled"`
@@ -223,7 +224,7 @@ func (s *Server) listenerViews() []listenerView {
 	var out []listenerView
 	for _, p := range awgconf.Protocols {
 		l := st.Listeners[p]
-		out = append(out, listenerView{Protocol: p, Title: awgconf.ProtocolTitle(p), Port: l.Port,
+		out = append(out, listenerView{Protocol: p, Title: awgconf.ProtocolTitle(p), Transport: awgconf.Transport(p), Port: l.Port,
 			ExternalPort: l.Endpoint(), Disabled: l.Disabled || l.Port == 0, Running: s.opts.Relay.Port(p) != 0})
 	}
 	return out
@@ -556,7 +557,23 @@ func (s *Server) clientConfig(r *http.Request, u store.User) (string, error) {
 	}
 	port := s.opts.Store.Settings().Listeners[u.Protocol].Endpoint()
 	endpoint := net.JoinHostPort(s.endpointHost(r), strconv.Itoa(port))
+	if u.Protocol == awgconf.ProtoOC {
+		return openConnectText(u, "https://"+endpoint, s.opts.Relay.OpenConnectPin()), nil
+	}
 	return u.ClientConfig(srv, endpoint, s.opts.DNS, s.opts.MTU)
+}
+
+// openConnectText is the "config" of an OpenConnect user: there is no file
+// format, the client needs the server, login, password and certificate pin.
+func openConnectText(u store.User, server, pin string) string {
+	return fmt.Sprintf(`OpenConnect (Cisco AnyConnect)
+Server:   %s
+Login:    %s
+Password: %s
+Server certificate: %s
+
+openconnect --protocol=anyconnect --user=%s --servercert=%s %s
+`, server, u.Login, u.Password, pin, u.Login, pin, server)
 }
 
 func (s *Server) userConfig(w http.ResponseWriter, r *http.Request) (store.User, string, bool) {
@@ -579,36 +596,26 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st := s.opts.Store.Settings()
-	writeJSON(w, map[string]any{
-		"name": u.Name, "filename": fileName(u.Name), "config": conf, "url": awgconf.AmneziaURL(conf),
-		"protocol": u.Protocol,
-		"endpoint": net.JoinHostPort(s.endpointHost(r), strconv.Itoa(st.Listeners[u.Protocol].Endpoint())),
-		"host_set": st.PublicHost != "",
-	})
-}
-
-var unsafeName = regexp.MustCompile(`[^a-zA-Z0-9_=+.-]+`)
-
-var translit = map[rune]string{
-	'а': "a", 'б': "b", 'в': "v", 'г': "g", 'д': "d", 'е': "e", 'ё': "e", 'ж': "zh", 'з': "z", 'и': "i",
-	'й': "y", 'к': "k", 'л': "l", 'м': "m", 'н': "n", 'о': "o", 'п': "p", 'р': "r", 'с': "s", 'т': "t",
-	'у': "u", 'ф': "f", 'х': "h", 'ц': "ts", 'ч': "ch", 'ш': "sh", 'щ': "sch", 'ъ': "", 'ы': "y", 'ь': "",
-	'э': "e", 'ю': "yu", 'я': "ya", 'і': "i", 'ї': "yi", 'є': "ye", 'ґ': "g",
+	endpoint := net.JoinHostPort(s.endpointHost(r), strconv.Itoa(st.Listeners[u.Protocol].Endpoint()))
+	out := map[string]any{
+		"name": u.Name, "filename": userFileName(u), "config": conf,
+		"protocol": u.Protocol, "endpoint": endpoint, "host_set": st.PublicHost != "",
+	}
+	if u.Protocol == awgconf.ProtoOC {
+		out["server"] = "https://" + endpoint
+		out["login"] = u.Login
+		out["password"] = u.Password
+		out["pin"] = s.opts.Relay.OpenConnectPin()
+	} else {
+		out["url"] = awgconf.AmneziaURL(conf)
+	}
+	writeJSON(w, out)
 }
 
 // fileName produces a tunnel-name friendly file name (WireGuard apps use the
 // file name as tunnel name, limited to 15 chars).
 func fileName(name string) string {
-	var b strings.Builder
-	for _, r := range strings.ToLower(name) {
-		if t, ok := translit[r]; ok {
-			b.WriteString(t)
-		} else {
-			b.WriteRune(r)
-		}
-	}
-	n := unsafeName.ReplaceAllString(b.String(), "_")
-	n = strings.Trim(n, "_.")
+	n := store.Slug(name)
 	if n == "" {
 		n = "relay"
 	}
@@ -618,13 +625,21 @@ func fileName(name string) string {
 	return n + ".conf"
 }
 
+func userFileName(u store.User) string {
+	n := fileName(u.Name)
+	if u.Protocol == awgconf.ProtoOC {
+		n = strings.TrimSuffix(n, ".conf") + "-openconnect.txt"
+	}
+	return n
+}
+
 func (s *Server) download(w http.ResponseWriter, r *http.Request) {
 	u, conf, ok := s.userConfig(w, r)
 	if !ok {
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, fileName(u.Name)))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, userFileName(u)))
 	w.Write([]byte(conf))
 }
 

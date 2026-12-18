@@ -8,14 +8,15 @@ import (
 
 // Protocol identifiers for relay listeners.
 const (
-	ProtoAWG1 = "awg1" // AmneziaWG 1.0
-	ProtoAWG2 = "awg2" // AmneziaWG 2.0
-	ProtoAWG3 = "awg3" // AmneziaWG 3.1
-	ProtoWG   = "wg"   // plain WireGuard (no obfuscation)
+	ProtoAWG1 = "awg1"        // AmneziaWG 1.0
+	ProtoAWG2 = "awg2"        // AmneziaWG 2.0
+	ProtoAWG3 = "awg3"        // AmneziaWG 3.1
+	ProtoWG   = "wg"          // plain WireGuard (no obfuscation)
+	ProtoOC   = "openconnect" // OpenConnect / AnyConnect (TLS over TCP)
 )
 
 // Protocols lists supported inbound protocols in display order.
-var Protocols = []string{ProtoAWG1, ProtoAWG2, ProtoAWG3, ProtoWG}
+var Protocols = []string{ProtoAWG1, ProtoAWG2, ProtoAWG3, ProtoWG, ProtoOC}
 
 // ProtocolTitle returns a human readable protocol name.
 func ProtocolTitle(p string) string {
@@ -28,8 +29,23 @@ func ProtocolTitle(p string) string {
 		return "AmneziaWG 3.1"
 	case ProtoWG:
 		return "WireGuard"
+	case ProtoOC:
+		return "OpenConnect"
 	}
 	return p
+}
+
+// IsWireGuard reports whether a protocol runs on a WireGuard device (UDP,
+// keys, .conf files).
+func IsWireGuard(p string) bool { return p != ProtoOC }
+
+// Transport returns the listener transport of a protocol: "udp", or
+// "tcp+udp" for OpenConnect (TLS on TCP, DTLS on UDP with the same number).
+func Transport(p string) string {
+	if p == ProtoOC {
+		return "tcp+udp"
+	}
+	return "udp"
 }
 
 // ClientOnlyParams are parameters that only matter on the initiating side.
@@ -44,7 +60,7 @@ func itoa(n int) string { return strconv.Itoa(n) }
 // parameters is wire-compatible with stock WireGuard clients.
 func GenerateParams(proto string) (map[string]string, error) {
 	p := map[string]string{}
-	if proto == ProtoWG {
+	if proto == ProtoWG || proto == ProtoOC {
 		return p, nil
 	}
 	jmin := rnd(20, 60)
