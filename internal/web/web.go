@@ -26,6 +26,7 @@ import (
 	"alatyr/internal/relay"
 	"alatyr/internal/router"
 	"alatyr/internal/store"
+	"alatyr/internal/upnp"
 )
 
 //go:embed index.html
@@ -44,6 +45,10 @@ type Options struct {
 	Lists  *lists.Manager
 	// Apply pushes the stored routing settings to the running service.
 	Apply func()
+	// UPnP reports the router's WAN address and forwardings; ApplyUPnP
+	// passes changed settings to it. Both optional.
+	UPnP      *upnp.Manager
+	ApplyUPnP func()
 	// DNS is written into user configs.
 	DNS []string
 	MTU int
@@ -76,6 +81,8 @@ func New(opts Options) *Server {
 	s.mux.HandleFunc("POST /api/settings", s.auth(s.postSettings))
 	s.mux.HandleFunc("GET /api/wan-ip", s.authOrSetup(s.wanIP))
 	s.mux.HandleFunc("GET /api/status", s.auth(s.status))
+	s.mux.HandleFunc("POST /api/language", s.auth(s.setLanguage))
+	s.mux.HandleFunc("POST /api/upnp/check", s.auth(s.checkUPnP))
 	s.mux.HandleFunc("GET /api/users", s.auth(s.listUsers))
 	s.mux.HandleFunc("POST /api/users", s.auth(s.createUser))
 	s.mux.HandleFunc("DELETE /api/users/{id}", s.auth(s.deleteUser))
@@ -168,7 +175,8 @@ func clientIP(r *http.Request) string {
 }
 
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]bool{"setup_needed": !s.opts.Store.HasPassword(), "logged_in": s.loggedIn(r)})
+	writeJSON(w, map[string]any{"setup_needed": !s.opts.Store.HasPassword(), "logged_in": s.loggedIn(r),
+		"language": s.opts.Store.Settings().Language})
 }
 
 type pwReq struct {
@@ -245,6 +253,7 @@ func (s *Server) authOrSetup(h http.HandlerFunc) http.HandlerFunc {
 func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{
 		"public_host":   s.opts.Store.Settings().PublicHost,
+		"upnp":          s.opts.Store.Settings().UPnP,
 		"detected_host": s.requestHost(r),
 		"listeners":     s.listenerViews(),
 		"primary_ip":    outboundIP(),
@@ -358,11 +367,47 @@ func (s *Server) applySettings(st store.Settings) error {
 		return err
 	}
 	old := s.opts.Store.Settings()
+	st.Language = old.Language // changed only by /api/language
 	if err := rl.ApplyListeners(ls); err != nil {
 		rl.ApplyListeners(old.Listeners) // best effort rollback
 		return err
 	}
-	return s.opts.Store.SetSettings(st)
+	if err := s.opts.Store.SetSettings(st); err != nil {
+		return err
+	}
+	if s.opts.ApplyUPnP != nil {
+		s.opts.ApplyUPnP()
+	}
+	return nil
+}
+
+var uiLanguages = map[string]bool{"ru": true, "en": true}
+
+func (s *Server) setLanguage(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Language string `json:"language"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if !uiLanguages[req.Language] {
+		jsonErr(w, http.StatusBadRequest, "unsupported language")
+		return
+	}
+	st := s.opts.Store.Settings()
+	st.Language = req.Language
+	if err := s.opts.Store.SetSettings(st); err != nil {
+		jsonErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (s *Server) checkUPnP(w http.ResponseWriter, r *http.Request) {
+	if s.opts.UPnP != nil {
+		s.opts.UPnP.Refresh()
+	}
+	writeJSON(w, map[string]bool{"ok": true})
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -426,6 +471,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 		},
 		"listeners":    s.listenerViews(),
 		"nat_mappings": rl.NATMappings(),
+		"upnp":         s.upnpStatus(),
 		"mode":         s.opts.Store.Routing().Mode,
 		"public_host":  s.endpointHost(r),
 	})
@@ -686,4 +732,11 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 		return false
 	}
 	return true
+}
+
+func (s *Server) upnpStatus() any {
+	if s.opts.UPnP == nil {
+		return nil
+	}
+	return s.opts.UPnP.Status()
 }

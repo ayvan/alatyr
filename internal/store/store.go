@@ -84,10 +84,14 @@ type Settings struct {
 	// host used to open the web UI.
 	PublicHost string              `json:"public_host"`
 	Listeners  map[string]Listener `json:"listeners"`
+	// UPnP opens the listener ports on the home router automatically.
+	UPnP bool `json:"upnp,omitempty"`
+	// Language of the web UI: "ru", "en" or empty (browser default).
+	Language string `json:"language,omitempty"`
 }
 
 func (st Settings) clone() Settings {
-	out := Settings{PublicHost: st.PublicHost, Listeners: map[string]Listener{}}
+	out := Settings{PublicHost: st.PublicHost, Listeners: map[string]Listener{}, UPnP: st.UPnP, Language: st.Language}
 	for k, v := range st.Listeners {
 		out.Listeners[k] = v
 	}

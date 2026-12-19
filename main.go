@@ -133,7 +133,7 @@ func run(cfgPath string) error {
 	srv := &http.Server{
 		Addr: addr,
 		Handler: web.New(web.Options{Store: st, Relay: a.Relay, Router: a.Router, Lists: a.Lists, Apply: a.Apply,
-			DNS: []string{cfg.Gateway().String()}, MTU: mtu}),
+			DNS: []string{cfg.Gateway().String()}, MTU: mtu, UPnP: a.UPnP, ApplyUPnP: a.ApplyUPnP}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	ln, err := net.Listen("tcp", addr)

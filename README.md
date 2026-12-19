@@ -100,6 +100,14 @@ client ──UDP──► <router public IP>:<external port> ──forward──
 
 A ready table of router rules is in the "Port forwarding on the router" card.
 
+**UPnP.** With the "Open the ports on the router automatically (UPnP)" checkbox,
+Alatyr forwards the enabled protocols' ports on the router itself and closes
+them when a protocol is turned off (UPnP must be on in the router). Even
+without the checkbox, the card shows the router's WAN address and warns when
+the router is behind the ISP's NAT (CGNAT), where forwarding cannot work.
+
+The web UI is available in English and Russian (switch in the top right corner).
+
 - Forward the protocols' UDP ports (TCP and UDP for OpenConnect); do not expose the web UI (TCP 8080) to the internet.
 - Reserve the machine's LAN IP in the router (DHCP reservation).
 - If the IP in the router's WAN settings differs from the public one, or is in

@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"alatyr/internal/relay"
 	"alatyr/internal/router"
 	"alatyr/internal/store"
+	"alatyr/internal/upnp"
 )
 
 // Options configure the service.
@@ -37,6 +39,7 @@ type App struct {
 	Router *router.Router
 	DNS    *dnssrv.Server
 	Lists  *lists.Manager
+	UPnP   *upnp.Manager
 	store  *store.Store
 
 	applyMu sync.Mutex
@@ -69,7 +72,32 @@ func New(o Options) (*App, error) {
 		o.Store.Routing, a.Apply)
 	rl.SetFlows(a.Router)
 	a.Lists.Start()
+	a.UPnP = upnp.NewManager()
+	a.ApplyUPnP()
+	go a.UPnP.Run()
 	return a, nil
+}
+
+// ApplyUPnP passes the current listener ports to the UPnP manager.
+func (a *App) ApplyUPnP() {
+	st := a.store.Settings()
+	a.UPnP.Set(st.UPnP, PortMappings(st, a.Relay.Port))
+}
+
+// PortMappings lists the router forwardings for the running listeners
+// (external port on the router -> internal port here).
+func PortMappings(st store.Settings, running func(proto string) int) []upnp.Mapping {
+	var out []upnp.Mapping
+	for _, proto := range awgconf.Protocols {
+		l := st.Listeners[proto]
+		if l.Active() == 0 || running(proto) == 0 {
+			continue
+		}
+		for _, tr := range strings.Split(awgconf.Transport(proto), "+") {
+			out = append(out, upnp.Mapping{Proto: strings.ToUpper(tr), External: l.Endpoint(), Internal: l.Port, Name: awgconf.ProtocolTitle(proto)})
+		}
+	}
+	return out
 }
 
 // Apply pushes the stored routing settings and loaded lists to the
@@ -86,6 +114,7 @@ func (a *App) Apply() {
 
 // Close stops everything.
 func (a *App) Close() {
+	a.UPnP.Close() // removes the forwardings it opened
 	a.Lists.Close()
 	a.Relay.Close()
 }

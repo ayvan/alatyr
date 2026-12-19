@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Alatyr</title>
+<link rel="icon" href="data:,">
 <style>
   :root { --bg:#f5f6f8; --card:#fff; --fg:#1d2330; --muted:#6b7385; --line:#e3e6ec; --acc:#2f6fed; --ok:#1e9e5a; --bad:#d64545; }
   @media (prefers-color-scheme: dark) {
@@ -84,19 +85,23 @@
   .b-block { background:rgba(214,69,69,.15); color:var(--bad); }
   .journal td { font-size:12px; padding:5px 6px; }
   .journal { display:block; max-height:520px; overflow:auto; }
+  .langbox { position:fixed; top:12px; right:16px; z-index:10; }
+  .langbox select { padding:5px 8px; }
+  header { padding-right:110px; }
 </style>
 </head>
 <body>
+<div class="langbox"><select id="langSel" aria-label="Language / Язык"><option value="ru">Русский</option><option value="en">English</option></select></div>
 
 <div id="auth" class="center hidden">
   <div class="card">
     <h2 id="authTitle">Вход</h2>
     <p id="authHint" class="muted"></p>
     <form id="authForm">
-      <input id="pw1" type="password" placeholder="Пароль" autocomplete="current-password" required>
-      <input id="pw2" type="password" placeholder="Повторите пароль" autocomplete="new-password" class="hidden">
+      <input id="pw1" type="password" placeholder="Пароль" data-en-ph="Password" autocomplete="current-password" required>
+      <input id="pw2" type="password" placeholder="Повторите пароль" data-en-ph="Repeat the password" autocomplete="new-password" class="hidden">
       <div id="setupSettings" class="hidden"></div>
-      <button type="submit">Продолжить</button>
+      <button type="submit" data-en="Continue">Продолжить</button>
       <div id="authErr" class="err"></div>
     </form>
   </div>
@@ -105,79 +110,80 @@
 <div id="app" class="hidden">
   <header>
     <h1>Alatyr</h1>
-    <button class="ghost" id="logout">Выйти</button>
+    <button class="ghost" id="logout" data-en="Log out">Выйти</button>
   </header>
   <main>
     <section class="card">
-      <h2>Апстрим</h2>
+      <h2 data-en="Upstream">Апстрим</h2>
       <div class="grid" id="status"></div>
       <div class="sect" id="internetStatus" aria-live="polite"></div>
     </section>
 
     <section class="card">
-      <h2>Маршрутизация</h2>
+      <h2 data-en="Routing">Маршрутизация</h2>
       <div class="grid" id="rtStats" style="margin-bottom:12px"></div>
       <form id="rtForm">
         <div id="rtBox" class="muted">…</div>
-        <div class="btns"><button type="submit">Сохранить маршрутизацию</button></div>
+        <div class="btns"><button type="submit" data-en="Save routing">Сохранить маршрутизацию</button></div>
         <div id="rtErr" class="err"></div>
       </form>
     </section>
 
     <section class="card">
-      <h2>Проверка и журнал соединений</h2>
+      <h2 data-en="Check and connection log">Проверка и журнал соединений</h2>
       <form class="row" id="checkForm">
-        <input id="checkQ" aria-label="Домен, IP или URL" placeholder="Домен, IP или URL" autocomplete="off" spellcheck="false" required>
-        <button type="submit" value="rules" class="ghost">Проверить правила</button>
-        <button type="submit" value="http">Запросить страницу</button>
-        <button type="submit" value="ping" class="ghost">Пинг через VPN</button>
+        <input id="checkQ" aria-label="Домен, IP или URL" placeholder="Домен, IP или URL" data-en-ph="Domain, IP or URL" data-en-aria="Domain, IP or URL" autocomplete="off" spellcheck="false" required>
+        <button type="submit" value="rules" class="ghost" data-en="Check rules">Проверить правила</button>
+        <button type="submit" value="http" data-en="Fetch page">Запросить страницу</button>
+        <button type="submit" value="ping" class="ghost" data-en="Ping via VPN">Пинг через VPN</button>
       </form>
       <div id="checkRes" style="margin-top:8px" aria-live="polite"></div>
       <div class="sect">
         <form class="row" id="jForm">
-          <input id="jFilter" placeholder="фильтр: юзер, домен, IP, tunnel/direct/block" autocomplete="off">
-          <label class="muted" style="align-self:center"><input type="checkbox" id="jAuto"> обновлять</label>
-          <button type="submit" class="ghost">Обновить</button>
+          <input id="jFilter" placeholder="фильтр: юзер, домен, IP, tunnel/direct/block" data-en-ph="filter: user, domain, IP, tunnel/direct/block" autocomplete="off">
+          <label class="muted" style="align-self:center"><input type="checkbox" id="jAuto"> <span data-en="auto-refresh">обновлять</span></label>
+          <button type="submit" class="ghost" data-en="Refresh">Обновить</button>
         </form>
         <table class="journal" style="margin-top:8px">
-          <thead><tr><th>Время</th><th>Юзер</th><th>Куда</th><th>Сайт</th><th>Маршрут</th><th>Правило</th></tr></thead>
+          <thead><tr><th data-en="Time">Время</th><th data-en="User">Юзер</th><th data-en="Destination">Куда</th><th data-en="Site">Сайт</th><th data-en="Route">Маршрут</th><th data-en="Rule">Правило</th></tr></thead>
           <tbody id="jRows"></tbody>
         </table>
-        <p id="jEmpty" class="muted hidden">Пусто. Журнал хранится только в памяти; размер задаётся в настройках маршрутизации (0 — выключен).</p>
+        <p id="jEmpty" class="muted hidden" data-en="Empty. The log is kept in memory only; its size is set in the routing settings (0 = off).">Пусто. Журнал хранится только в памяти; размер задаётся в настройках маршрутизации (0 — выключен).</p>
       </div>
     </section>
 
     <section class="card">
-      <h2>Новый пользователь</h2>
+      <h2 data-en="New user">Новый пользователь</h2>
       <form class="row" id="createForm">
-        <input id="uname" placeholder="Имя (например, phone-vasya)" maxlength="64" required>
+        <input id="uname" placeholder="Имя (например, phone-vasya)" data-en-ph="Name (e.g. phone-john)" maxlength="64" required>
         <select id="uproto"></select>
-        <button type="submit">Создать</button>
+        <button type="submit" data-en="Create">Создать</button>
       </form>
       <div id="createErr" class="err"></div>
     </section>
 
     <section class="card">
-      <h2>Настройки подключения</h2>
+      <h2 data-en="Connection settings">Настройки подключения</h2>
       <form id="settingsForm">
         <div id="settingsBox"></div>
-        <div class="btns"><button type="submit">Сохранить</button></div>
+        <div class="btns"><button type="submit" data-en="Save">Сохранить</button></div>
         <div id="settingsErr" class="err"></div>
       </form>
     </section>
 
     <section class="card">
-      <h2>Проброс портов на роутере</h2>
+      <h2 data-en="Port forwarding on the router">Проброс портов на роутере</h2>
+      <div id="upnpBox" aria-live="polite"></div>
       <div id="fwdBox" class="muted">…</div>
     </section>
 
     <section class="card">
-      <h2>Пользователи</h2>
+      <h2 data-en="Users">Пользователи</h2>
       <table>
-        <thead><tr><th>Имя</th><th>Протокол</th><th>Адрес</th><th>Рукопожатие / сессия</th><th>Трафик ↓/↑</th><th></th></tr></thead>
+        <thead><tr><th data-en="Name">Имя</th><th data-en="Protocol">Протокол</th><th data-en="Address">Адрес</th><th data-en="Handshake / session">Рукопожатие / сессия</th><th data-en="Traffic ↓/↑">Трафик ↓/↑</th><th></th></tr></thead>
         <tbody id="users"></tbody>
       </table>
-      <p id="noUsers" class="muted hidden">Пока никого. Создайте первого пользователя выше.</p>
+      <p id="noUsers" class="muted hidden" data-en="Nobody yet. Create the first user above.">Пока никого. Создайте первого пользователя выше.</p>
     </section>
   </main>
 </div>
@@ -188,7 +194,7 @@
   <div class="share" id="shareGrid">
     <div id="qrCol">
       <div class="tabs">
-        <button type="button" data-qr="conf" class="on">QR: конфиг</button>
+        <button type="button" data-qr="conf" class="on" data-en="QR: config">QR: конфиг</button>
         <button type="button" data-qr="url" class="awgOnly">QR: vpn://</button>
       </div>
       <img id="qrImg" alt="QR">
@@ -196,26 +202,133 @@
     </div>
     <div>
       <div class="awgOnly">
-        <label class="muted">Ссылка для AmneziaVPN (вставить через «Добавить → Вставить ключ»)</label>
+        <label class="muted" data-en="Link for AmneziaVPN (paste via “Add → Insert key”)">Ссылка для AmneziaVPN (вставить через «Добавить → Вставить ключ»)</label>
         <textarea id="shareUrl" readonly></textarea>
-        <div class="btns"><button type="button" id="copyUrl">Скопировать ссылку</button></div>
+        <div class="btns"><button type="button" id="copyUrl" data-en="Copy link">Скопировать ссылку</button></div>
       </div>
       <label class="muted" style="display:block;margin-top:14px" id="confLabel">Конфиг (.conf для AmneziaWG / AmneziaVPN)</label>
       <textarea id="shareConf" readonly style="min-height:180px"></textarea>
       <div class="btns">
-        <button type="button" id="copyConf" class="ghost">Скопировать конфиг</button>
+        <button type="button" id="copyConf" class="ghost" data-en="Copy config">Скопировать конфиг</button>
         <a id="dlConf"><button type="button" class="ghost" id="dlBtn">Скачать .conf</button></a>
       </div>
-      <div class="hint hidden" id="ocHint">Клиент: OpenConnect или Cisco AnyConnect (протокол AnyConnect), в роутере — подключение типа OpenConnect.
+      <div class="hint hidden" id="ocHint" data-en="Client: OpenConnect or Cisco AnyConnect (AnyConnect protocol); on a router, an OpenConnect connection. Enter the server, login and password. The server certificate is self-signed: if the client asks whether to trust it, compare the <b>pin-sha256</b> fingerprint from the text above (<code>--servercert</code> in the command-line openconnect).">Клиент: OpenConnect или Cisco AnyConnect (протокол AnyConnect), в роутере — подключение типа OpenConnect.
         Укажите сервер, логин и пароль. Сертификат сервера самоподписанный: если клиент спрашивает, доверять ли ему, сверьте отпечаток
         <b>pin-sha256</b> из текста выше (в консольном openconnect — параметр <code>--servercert</code>).</div>
     </div>
   </div>
-  <div class="btns" style="justify-content:flex-end"><button type="button" class="ghost" id="closeDlg">Закрыть</button></div>
+  <div class="btns" style="justify-content:flex-end"><button type="button" class="ghost" id="closeDlg" data-en="Close">Закрыть</button></div>
 </dialog>
 
 <script>
 const $ = (id) => document.getElementById(id);
+
+// --- i18n: Russian is the source text, English comes next to it ---
+let LANG = 'ru';
+const L = (ru, en) => LANG === 'en' ? en : ru;
+function applyStatic() {
+  document.documentElement.lang = LANG;
+  document.querySelectorAll('[data-en]').forEach(el => {
+    if (el.dataset.ru === undefined) el.dataset.ru = el.innerHTML;
+    el.innerHTML = LANG === 'en' ? el.dataset.en : el.dataset.ru;
+  });
+  for (const [attr, key] of [['placeholder', 'enPh'], ['aria-label', 'enAria']]) {
+    document.querySelectorAll(`[data-${key === 'enPh' ? 'en-ph' : 'en-aria'}]`).forEach(el => {
+      const ruKey = key + 'Ru';
+      if (el.dataset[ruKey] === undefined) el.dataset[ruKey] = el.getAttribute(attr) || '';
+      el.setAttribute(attr, LANG === 'en' ? el.dataset[key] : el.dataset[ruKey]);
+    });
+  }
+  $('langSel').value = LANG;
+}
+// Messages and names that come from the server in Russian.
+const SRV_EN = {
+  'уже обновляется': 'already updating',
+  'в файле не найдено ни одного правила': 'no rules found in the file',
+  'пароль должен быть не короче 8 символов': 'the password must be at least 8 characters',
+  'пароль уже задан': 'the password is already set',
+  'сервис вернул что-то странное': 'the service returned something odd',
+  'слишком много попыток, подождите минуту': 'too many attempts, wait a minute',
+  'неверный пароль': 'wrong password',
+  'протокол выключен в настройках': 'the protocol is off in the settings',
+  'протокол пользователя сейчас выключен': "the user's protocol is currently off",
+  'ожидание имени сайта: от 50 до 5000 мс': 'waiting for the site name: 50 to 5000 ms',
+  'интервал обновления: от 1 до 720 часов': 'update interval: 1 to 720 hours',
+  'размер журнала: от 0 до 10000': 'log size: 0 to 10000',
+  'DNS через туннель: нужен хотя бы один сервер': 'DNS through the tunnel: at least one server is needed',
+  'нет подписок для обновления (включите и сохраните)': 'no subscriptions to update (enable them and save)',
+  'введите домен или IP': 'enter a domain or IP',
+  'выберите HTTP или пинг': 'choose HTTP or ping',
+  'Мои исключения': 'My exceptions',
+  'Мои дополнения': 'My additions',
+  'таймаут DNS': 'DNS timeout',
+  'OpenConnect: нет сертификата сервера': 'OpenConnect: no server certificate',
+  'некорректный ответ DNS': 'invalid DNS answer',
+  'ответ DNS не соответствует запросу': 'the DNS answer does not match the query',
+  'в ответе DNS нет IPv4-адресов': 'no IPv4 addresses in the DNS answer',
+  'нужен домен, IPv4-адрес или URL http(s)://': 'a domain, IPv4 address or http(s):// URL is needed',
+  'нужен домен, IPv4-адрес или URL http(s):// без логина и пароля': 'a domain, IPv4 address or http(s):// URL without login and password is needed',
+  'поддерживается только IPv4': 'only IPv4 is supported',
+  'некорректное имя сайта': 'invalid site name',
+  'проверка ICMP доступна для адресов за VPN': 'the ICMP check works for addresses behind the VPN',
+  'нет ответа ICMP': 'no ICMP reply',
+  'слишком много перенаправлений': 'too many redirects',
+  'укажите допустимый порт HTTP(S)': 'use a valid HTTP(S) port',
+  'по умолчанию': 'default',
+  'режим «всё в туннель»': '“everything to the tunnel” mode',
+  'блокировка DoH/DoT': 'DoH/DoT blocking',
+  'защита локальной сети': 'local network protection',
+  'блокировка QUIC': 'QUIC blocking',
+  // subscription presets
+  'Россия: заблокированные сайты (itdoginfo)': 'Russia: blocked sites (itdoginfo)',
+  'Подсети Telegram': 'Telegram subnets',
+  'antifilter: community (подсети)': 'antifilter: community (subnets)',
+  'antifilter: allyouneed (подсети, ~17 тыс.)': 'antifilter: allyouneed (subnets, ~17k)',
+  'antifilter: все домены реестра': 'antifilter: all registry domains',
+  '~1,8 млн доменов, 35 МБ: нужно ~300 МБ памяти': '~1.8M domains, 35 MB: needs ~300 MB of memory',
+  'gfwlist (блокировки Китая)': 'gfwlist (China blocks)',
+};
+const SRV_EN_RE = [
+  [/^скачивание: (.*)$/, 'download: $1'],
+  [/^файл больше (\d+) МБ$/, 'file larger than $1 MB'],
+  [/^не удалось определить внешний IP: (.*)$/, 'could not detect the public IP: $1'],
+  [/^внешний адрес "(.*)": нужен IP или доменное имя без порта и http:\/\/$/, 'public address "$1": an IP or domain name without port and http:// is needed'],
+  [/^неизвестный режим "(.*)"$/, 'unknown mode "$1"'],
+  [/^неизвестная политика QUIC "(.*)"$/, 'unknown QUIC policy "$1"'],
+  [/^подписка "(.*)": нужен адрес http\(s\):\/\/…$/, 'subscription "$1": an http(s):// address is needed'],
+  [/^DNS через туннель: "(.*)" — нужен IPv4-адрес \(можно с :порт\)$/, 'DNS through the tunnel: "$1" — an IPv4 address (optionally with :port) is needed'],
+  [/^DNS напрямую: "(.*)" — нужен IPv4-адрес \(можно с :порт\)$/, 'direct DNS: "$1" — an IPv4 address (optionally with :port) is needed'],
+  [/^OpenConnect: сертификат из config\.yaml: (.*)$/, 'OpenConnect: certificate from config.yaml: $1'],
+  [/^OpenConnect: сертификат: (.*)$/, 'OpenConnect: certificate: $1'],
+  [/^OpenConnect: не удалось занять TCP-порт (\d+) \(занят\?\)$/, 'OpenConnect: could not take TCP port $1 (busy?)'],
+  [/^(.+): не удалось занять UDP-порт (\d+) \(занят\?\)$/, '$1: could not take UDP port $2 (busy?)'],
+  [/^(.+): порт должен быть 1\.\.65535$/, '$1: the port must be 1..65535'],
+  [/^(TCP|UDP)-порт (\d+) указан и для (.+), и для (.+)$/, '$1 port $2 is set for both $3 and $4'],
+  [/^(.+): (TCP|UDP)-порт (\d+) уже занят другой программой$/, '$1: $2 port $3 is already used by another program'],
+  [/^соединение заблокировано \((.*)\)$/, (m, src) => 'connection blocked (' + tr(src) + ')'],
+];
+// UPnP errors come in English.
+const SRV_RU = {
+  'the router already forwards this port to another device': 'роутер уже пробрасывает этот порт на другое устройство',
+  'no UPnP router answered (UPnP is off on the router or blocked)': 'ни один роутер не ответил по UPnP (выключен на роутере или заблокирован)',
+  'the router has no WAN connection service': 'у роутера нет службы WAN-подключения',
+};
+function tr(msg) {
+  if (!msg) return msg;
+  msg = String(msg);
+  if (LANG !== 'en') return SRV_RU[msg] || msg;
+  if (SRV_EN[msg]) return SRV_EN[msg];
+  for (const [re, rep] of SRV_EN_RE) if (re.test(msg)) return msg.replace(re, rep);
+  // Joined errors (several listeners) come one per line.
+  if (msg.includes('\n')) return msg.split('\n').map(tr).join('\n');
+  return msg;
+}
+async function setLang(l, save) {
+  localStorage.setItem('alatyr_lang', l);
+  if (save) await api('POST', '/api/language', { language: l }).catch(() => {});
+  location.reload();
+}
+$('langSel').onchange = (e) => setLang(e.target.value, !$('app').classList.contains('hidden'));
 const api = async (method, url, body) => {
   const r = await fetch(url, {
     method, credentials: 'same-origin',
@@ -223,8 +336,8 @@ const api = async (method, url, body) => {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await r.json().catch(() => ({}));
-  if (r.status === 401 && url !== '/api/login') { showAuth(false); throw new Error(data.error || 'unauthorized'); }
-  if (!r.ok) throw new Error(data.error || r.statusText);
+  if (r.status === 401 && url !== '/api/login') { showAuth(false); throw new Error(tr(data.error) || 'unauthorized'); }
+  if (!r.ok) throw new Error(tr(data.error) || r.statusText);
   return data;
 };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -232,10 +345,10 @@ const bytes = (n) => { if (!n) return '0'; const u = ['B','KB','MB','GB','TB']; 
 const ago = (t) => {
   if (!t || t.startsWith('0001')) return null;
   const s = Math.max(0, Math.round((Date.now() - new Date(t)) / 1000));
-  if (s < 60) return s + ' с назад';
-  if (s < 3600) return Math.floor(s / 60) + ' мин назад';
-  if (s < 86400) return Math.floor(s / 3600) + ' ч назад';
-  return Math.floor(s / 86400) + ' дн назад';
+  if (s < 60) return s + L(' с назад', ' s ago');
+  if (s < 3600) return Math.floor(s / 60) + L(' мин назад', ' min ago');
+  if (s < 86400) return Math.floor(s / 3600) + L(' ч назад', ' h ago');
+  return Math.floor(s / 86400) + L(' дн назад', ' d ago');
 };
 const fresh = (t) => t && !t.startsWith('0001') && (Date.now() - new Date(t)) < 180000;
 
@@ -246,8 +359,8 @@ function showAuth(setup) {
   clearInterval(timer);
   $('app').classList.add('hidden');
   $('auth').classList.remove('hidden');
-  $('authTitle').textContent = setup ? 'Первый запуск' : 'Вход';
-  $('authHint').textContent = setup ? 'Задайте пароль администратора (минимум 8 символов). Он хранится только в виде bcrypt-хэша с солью.' : '';
+  $('authTitle').textContent = setup ? L('Первый запуск', 'First start') : L('Вход', 'Sign in');
+  $('authHint').textContent = setup ? L('Задайте пароль администратора (минимум 8 символов). Он хранится только в виде bcrypt-хэша с солью.', 'Set the admin password (at least 8 characters). Only its salted bcrypt hash is stored.') : '';
   $('pw2').classList.toggle('hidden', !setup);
   $('setupSettings').classList.toggle('hidden', !setup);
   document.querySelector('#auth .card').classList.toggle('wide', setup);
@@ -272,14 +385,15 @@ $('authForm').onsubmit = async (e) => {
   e.preventDefault();
   $('authErr').textContent = '';
   const pw = $('pw1').value;
-  if (setupMode && pw !== $('pw2').value) { $('authErr').textContent = 'Пароли не совпадают'; return; }
+  if (setupMode && pw !== $('pw2').value) { $('authErr').textContent = L('Пароли не совпадают', 'The passwords do not match'); return; }
   try {
     const body = { password: pw };
     if (setupMode) {
       body.settings = readSettings($('setupSettings'));
-      if (Object.values(body.settings.listeners).some(l => !l.disabled && !l.port)) { $('authErr').textContent = 'Укажите внутренний порт для включённого протокола'; return; }
+      if (Object.values(body.settings.listeners).some(l => !l.disabled && !l.port)) { $('authErr').textContent = L('Укажите внутренний порт для включённого протокола', 'Set the internal port for each enabled protocol'); return; }
     }
     await api('POST', setupMode ? '/api/setup' : '/api/login', body);
+    if (localStorage.getItem('alatyr_lang')) api('POST', '/api/language', { language: LANG }).catch(() => {});
     $('pw1').value = $('pw2').value = '';
     showApp();
   } catch (err) { $('authErr').textContent = err.message; }
@@ -290,35 +404,38 @@ $('logout').onclick = async () => { await api('POST', '/api/logout').catch(() =>
 function renderSettings(box, d) {
   box.innerHTML = `
     <div class="hostbox">
-      <h3>Адрес сервера в конфигах и QR-кодах</h3>
-      <div class="hint" style="margin-top:0">Этот IP или домен прописывается в <b>Endpoint</b> всех конфигов, ссылок vpn:// и QR. Для подключения из интернета — внешний («белый») IP или домен роутера.</div>
+      <h3>${L('Адрес сервера в конфигах и QR-кодах', 'Server address in configs and QR codes')}</h3>
+      <div class="hint" style="margin-top:0">${L('Этот IP или домен прописывается в <b>Endpoint</b> всех конфигов, ссылок vpn:// и QR. Для подключения из интернета — внешний («белый») IP или домен роутера.', 'This IP or domain goes into the <b>Endpoint</b> of all configs, vpn:// links and QR codes. For connections from the internet use the router\'s public IP or domain.')}</div>
       <div class="hostrow">
-        <input data-f="host" value="${esc(d.public_host)}" placeholder="например 31.172.74.179 или myhome.ddns.net" autocomplete="off" spellcheck="false">
-        <button type="button" class="ghost" data-f="wan">Определить мой внешний IP</button>
+        <input data-f="host" value="${esc(d.public_host)}" placeholder="${L('например 31.172.74.179 или myhome.ddns.net', 'e.g. 31.172.74.179 or myhome.ddns.net')}" autocomplete="off" spellcheck="false">
+        <button type="button" class="ghost" data-f="wan">${L('Определить мой внешний IP', 'Detect my public IP')}</button>
       </div>
       <div data-f="hoststate"></div>
     </div>
     <table class="ports">
-      <thead><tr><th>Протокол</th><th>Внутренний порт</th><th>Внешний порт (в конфиге)</th></tr></thead>
+      <thead><tr><th>${L('Протокол', 'Protocol')}</th><th>${L('Внутренний порт', 'Internal port')}</th><th>${L('Внешний порт (в конфиге)', 'External port (in configs)')}</th></tr></thead>
       <tbody>${d.listeners.map(l => `
         <tr data-proto="${esc(l.protocol)}">
           <td><label><input type="checkbox" data-f="on" ${l.disabled ? '' : 'checked'}>${esc(l.title)} <span class="muted">${esc(l.transport.toUpperCase())}</span></label></td>
-          <td><input type="number" min="1" max="65535" data-f="port" value="${l.port || ''}" placeholder="напр. 51822"></td>
-          <td><input type="number" min="1" max="65535" data-f="ext" value="${l.port && l.external_port !== l.port ? l.external_port : ''}" placeholder="= внутреннему"></td>
+          <td><input type="number" min="1" max="65535" data-f="port" value="${l.port || ''}" placeholder="${L('напр. 51822', 'e.g. 51822')}"></td>
+          <td><input type="number" min="1" max="65535" data-f="ext" value="${l.port && l.external_port !== l.port ? l.external_port : ''}" placeholder="${L('= внутреннему', '= internal')}"></td>
         </tr>`).join('')}
       </tbody>
     </table>
-    <div class="hint">Внутренний — порт, который слушает ретранслятор. Внешний — порт, проброшенный на роутере на этот внутренний (если проброса нет — оставьте пустым). Смена внешнего адреса или порта требует заново выдать конфиги юзерам этого протокола.<br>WireGuard — обычный протокол без обфускации: подходит для штатного приложения WireGuard и роутеров (Keenetic, MikroTik, OpenWrt), но легко распознаётся и блокируется DPI.<br>OpenConnect (Cisco AnyConnect) — вход по логину и паролю, управление по <b>TCP</b>, данные по <b>UDP</b> (DTLS) с тем же номером порта: для роутеров и устройств с клиентом OpenConnect.</div>`;
+    <label style="display:block;margin-top:10px"><input type="checkbox" data-f="upnp" ${d.upnp ? 'checked' : ''}> ${L('Открывать порты на роутере автоматически (UPnP)', 'Open the ports on the router automatically (UPnP)')}</label>
+    <div class="hint" style="margin-top:2px">${L('Alatyr сам пробросит на роутере порты включённых протоколов и закроет их, когда протокол выключат. На роутере должен быть включён UPnP.', 'Alatyr forwards the ports of the enabled protocols on the router and closes them when a protocol is turned off. UPnP must be on in the router.')}</div>
+    <div class="hint">${L('Внутренний — порт, который слушает ретранслятор. Внешний — порт, проброшенный на роутере на этот внутренний (если проброса нет — оставьте пустым). Смена внешнего адреса или порта требует заново выдать конфиги юзерам этого протокола.<br>WireGuard — обычный протокол без обфускации: подходит для штатного приложения WireGuard и роутеров (Keenetic, MikroTik, OpenWrt), но легко распознаётся и блокируется DPI.<br>OpenConnect (Cisco AnyConnect) — вход по логину и паролю, управление по <b>TCP</b>, данные по <b>UDP</b> (DTLS) с тем же номером порта: для роутеров и устройств с клиентом OpenConnect.',
+      'Internal: the port the relay listens on. External: the router port forwarded to it (leave empty if there is no forwarding). After changing the public address or a port, users of that protocol need new configs.<br>WireGuard is the plain protocol without obfuscation: it suits the official WireGuard app and routers (Keenetic, MikroTik, OpenWrt), but DPI recognises and blocks it easily.<br>OpenConnect (Cisco AnyConnect): login with a username and password, control over <b>TCP</b>, data over <b>UDP</b> (DTLS) with the same port number; for routers and devices with an OpenConnect client.')}</div>`;
   const host = box.querySelector('[data-f=host]');
   const state = box.querySelector('[data-f=hoststate]');
   const showState = () => {
     state.innerHTML = host.value.trim()
-      ? `<div class="okbox">✓ В конфиги и QR пойдёт: <b>${esc(host.value.trim())}</b>${box === $('settingsBox') && host.value.trim() !== d.public_host ? ' — нажмите «Сохранить»' : ''}</div>`
-      : `<div class="warnbox">⚠ Адрес не задан — в конфиги подставится адрес этой страницы <b>${esc(d.detected_host)}</b>. Это локальный адрес: из интернета по такому конфигу не подключиться.</div>`;
+      ? `<div class="okbox">✓ ${L('В конфиги и QR пойдёт', 'Configs and QR codes will use')}: <b>${esc(host.value.trim())}</b>${box === $('settingsBox') && host.value.trim() !== d.public_host ? L(' — нажмите «Сохранить»', ' — press “Save”') : ''}</div>`
+      : `<div class="warnbox">⚠ ${L('Адрес не задан — в конфиги подставится адрес этой страницы', 'No address set: configs will get the address of this page')} <b>${esc(d.detected_host)}</b>. ${L('Это локальный адрес: из интернета по такому конфигу не подключиться.', 'It is a local address: such a config will not connect from the internet.')}</div>`;
   };
   host.oninput = showState; showState();
   box.querySelector('[data-f=wan]').onclick = async (e) => {
-    const b = e.target; const t = b.textContent; b.textContent = 'Определяю…'; b.disabled = true;
+    const b = e.target; const t = b.textContent; b.textContent = L('Определяю…', 'Detecting…'); b.disabled = true;
     try { host.value = (await api('GET', '/api/wan-ip')).ip; showState(); host.focus(); }
     catch (ex) { state.innerHTML = `<div class="warnbox">${esc(ex.message)}</div>`; }
     finally { b.textContent = t; b.disabled = false; }
@@ -345,30 +462,30 @@ function renderForwarding(d) {
   const host = d.public_host || d.detected_host;
   $('fwdBox').classList.remove('muted');
   $('fwdBox').innerHTML = `
-    <p>Чтобы юзеры подключались из интернета, запрос должен прийти на роутер и уйти с него на этот компьютер.
-    Создайте в роутере правила <b>переадресации портов</b> (Port Forwarding / Virtual Server / «Переадресация» / NAT):</p>
+    <p>${L('Чтобы юзеры подключались из интернета, запрос должен прийти на роутер и уйти с него на этот компьютер. Создайте в роутере правила <b>переадресации портов</b> (Port Forwarding / Virtual Server / «Переадресация» / NAT):', 'For users to connect from the internet, requests must reach the router and be forwarded to this computer. Create <b>port forwarding</b> rules on the router (Port Forwarding / Virtual Server / NAT):')}</p>
     <div class="grid" style="margin-bottom:10px">
-      <div class="kv"><span>IP этой машины в локальной сети (куда пробрасывать)</span><b>${esc(ip)}</b>
-        ${others.length ? `<div class="hint">другие адреса: ${others.map(a => esc(a.ip) + ' (' + esc(a.iface) + ')').join(', ')}</div>` : ''}</div>
-      <div class="kv"><span>Адрес в конфигах и QR сейчас</span><b>${esc(host)}</b>
-        <div class="hint">${d.public_host ? 'задан в настройках' : '⚠ не задан — подставляется локальный адрес, из интернета не сработает. Задайте его в «Настройках подключения».'}</div></div>
+      <div class="kv"><span>${L('IP этой машины в локальной сети (куда пробрасывать)', 'LAN IP of this machine (forwarding target)')}</span><b>${esc(ip)}</b>
+        ${others.length ? `<div class="hint">${L('другие адреса', 'other addresses')}: ${others.map(a => esc(a.ip) + ' (' + esc(a.iface) + ')').join(', ')}</div>` : ''}</div>
+      <div class="kv"><span>${L('Адрес в конфигах и QR сейчас', 'Address in configs and QR codes now')}</span><b>${esc(host)}</b>
+        <div class="hint">${d.public_host ? L('задан в настройках', 'set in the settings') : L('⚠ не задан — подставляется локальный адрес, из интернета не сработает. Задайте его в «Настройках подключения».', '⚠ not set: the local address is used, which will not work from the internet. Set it in “Connection settings”.')}</div></div>
     </div>
     ${rows.length ? `<table>
-      <thead><tr><th>Название правила</th><th>Протокол</th><th>Внешний порт</th><th>Внутренний IP</th><th>Внутренний порт</th></tr></thead>
+      <thead><tr><th>${L('Название правила', 'Rule name')}</th><th>${L('Протокол', 'Protocol')}</th><th>${L('Внешний порт', 'External port')}</th><th>${L('Внутренний IP', 'Internal IP')}</th><th>${L('Внутренний порт', 'Internal port')}</th></tr></thead>
       <tbody>${rows.map(l => `<tr><td>alatyr ${esc(l.protocol)}</td><td><b>${esc(l.transport.toUpperCase())}</b></td><td><b>${l.external_port}</b></td><td><b>${esc(ip)}</b></td><td><b>${l.port}</b></td></tr>`).join('')}</tbody>
-    </table>` : '<p class="muted">Нет включённых протоколов.</p>'}
+    </table>` : `<p class="muted">${L('Нет включённых протоколов.', 'No protocols enabled.')}</p>`}
     <div class="hint" style="margin-top:10px">
-      • Протокол (<b>UDP</b> или <b>TCP</b>) — как в таблице. Веб-интерфейс (TCP ${location.port || 80}) пробрасывать не нужно и небезопасно.<br>
-      • Закрепите IP ${esc(ip)} за этим компьютером (DHCP-резервирование / «статический IP» в роутере), иначе после перезагрузки он может смениться и проброс перестанет работать.<br>
-      • В «Настройках подключения» впишите внешний IP или домен (DDNS) роутера — он попадёт в конфиги. Внешние порты там же.<br>
-      • Если внешний IP в настройках WAN роутера отличается от определённого кнопкой «Определить мой внешний IP» (или начинается с 10., 100.64–127., 172.16–31., 192.168.) — у провайдера CGNAT, проброс не заработает: нужен «белый» IP у провайдера.<br>
-      • Разрешите входящие порты ${rows.map(l => l.transport.toUpperCase() + ' ' + l.port).join(', ') || '—'} в файрволе этого компьютера.
+      • ${L(`Протокол (<b>UDP</b> или <b>TCP</b>) — как в таблице. Веб-интерфейс (TCP ${location.port || 80}) пробрасывать не нужно и небезопасно.`, `Protocol (<b>UDP</b> or <b>TCP</b>) as in the table. Do not forward the web UI (TCP ${location.port || 80}): it is not needed and not safe.`)}<br>
+      • ${L(`Закрепите IP ${esc(ip)} за этим компьютером (DHCP-резервирование / «статический IP» в роутере), иначе после перезагрузки он может смениться и проброс перестанет работать.`, `Reserve IP ${esc(ip)} for this computer (DHCP reservation / static IP in the router), otherwise it may change after a reboot and forwarding stops working.`)}<br>
+      • ${L('В «Настройках подключения» впишите внешний IP или домен (DDNS) роутера — он попадёт в конфиги. Внешние порты там же.', 'In “Connection settings” enter the router\'s public IP or domain (DDNS): it goes into the configs. External ports are set there too.')}<br>
+      • ${L('Если внешний IP в настройках WAN роутера отличается от определённого кнопкой «Определить мой внешний IP» (или начинается с 10., 100.64–127., 172.16–31., 192.168.) — у провайдера CGNAT, проброс не заработает: нужен «белый» IP у провайдера.', 'If the IP in the router\'s WAN settings differs from the one found by “Detect my public IP” (or starts with 10., 100.64–127., 172.16–31., 192.168.), your ISP uses CGNAT and forwarding will not work: you need a public IP from the ISP.')}<br>
+      • ${L('Разрешите входящие порты', 'Allow incoming ports')} ${rows.map(l => l.transport.toUpperCase() + ' ' + l.port).join(', ') || '—'} ${L('в файрволе этого компьютера.', 'in this computer\'s firewall.')}
     </div>`;
 }
 
 function readSettings(box) {
   const host = box.querySelector('[data-f=host]');
-  const out = { public_host: host ? host.value.trim() : '', listeners: {} };
+  const upnp = box.querySelector('[data-f=upnp]');
+  const out = { public_host: host ? host.value.trim() : '', listeners: {}, upnp: !!(upnp && upnp.checked) };
   box.querySelectorAll('tr[data-proto]').forEach(tr => {
     const on = tr.querySelector('[data-f=on]').checked;
     const port = parseInt(tr.querySelector('[data-f=port]').value, 10) || 0;
@@ -383,11 +500,11 @@ $('settingsForm').onsubmit = async (e) => {
   const err = $('settingsErr');
   err.textContent = '';
   const st = readSettings($('settingsBox'));
-  if (Object.values(st.listeners).some(l => !l.disabled && !l.port)) { err.textContent = 'Укажите внутренний порт для включённого протокола'; return; }
+  if (Object.values(st.listeners).some(l => !l.disabled && !l.port)) { err.textContent = L('Укажите внутренний порт для включённого протокола', 'Set the internal port for each enabled protocol'); return; }
   const btn = e.submitter; const t = btn.textContent;
   try {
     await api('POST', '/api/settings', st);
-    btn.textContent = 'Сохранено ✓'; setTimeout(() => btn.textContent = t, 1500);
+    btn.textContent = L('Сохранено ✓', 'Saved ✓'); setTimeout(() => btn.textContent = t, 1500);
     await loadSettings();
     refresh();
   } catch (ex) { err.textContent = ex.message; }
@@ -407,10 +524,10 @@ function renderStatus(st) {
   const s = st.upstream.stats || {};
   const state = st.upstream.state;
   const statusText = {
-    connecting: 'ожидаем рукопожатие',
-    connected: 'подключено',
-    timeout: 'нет рукопожатия, повторяем',
-    stale: 'рукопожатие устарело, повторяем',
+    connecting: L('ожидаем рукопожатие', 'waiting for the handshake'),
+    connected: L('подключено', 'connected'),
+    timeout: L('нет рукопожатия, повторяем', 'no handshake, retrying'),
+    stale: L('рукопожатие устарело, повторяем', 'handshake is stale, retrying'),
   };
   const dot = state === 'connected' ? 'ok' : state === 'connecting' ? '' : 'bad';
   const endpoint = st.upstream.endpoint;
@@ -418,15 +535,17 @@ function renderStatus(st) {
   const all = st.listeners || [];
   listeners = all.filter(l => l.running);
   $('status').innerHTML = `
-    <div class="kv"><span>Состояние</span><b><i class="dot ${dot}"></i>${statusText[state] || 'статус неизвестен'}</b></div>
-    <div class="kv"><span>Сервер</span><b>${esc(endpoint + activeEndpoint)}</b></div>
-    <div class="kv"><span>Адрес в туннеле</span><b>${esc(st.upstream.address)}</b></div>
-    <div class="kv"><span>Рукопожатие</span><b>${esc(ago(s.last_handshake) || '—')}</b></div>
-    <div class="kv"><span>Трафик ↓/↑</span><b>${bytes(s.rx_bytes)} / ${bytes(s.tx_bytes)}</b></div>
-    <div class="kv"><span>NAT-сессий (ping${st.mode === 'full' ? ' и весь трафик' : ''})</span><b>${st.nat_mappings}</b></div>
-    <div class="kv"><span>Адрес для клиентов</span><b>${esc(st.public_host)}</b></div>
-    <div class="kv"><span>Порты: внутренний → в конфигах</span><b>${all.map(l => esc(l.title) + ' (' + esc(l.transport.toUpperCase()) + '): ' + (l.running ? l.port + (l.external_port !== l.port ? ' → ' + l.external_port : '') : (l.disabled ? 'выключен' : l.port + ' — не запущен (порт занят?)'))).join('<br>')}</b></div>`;
+    <div class="kv"><span>${L('Состояние', 'State')}</span><b><i class="dot ${dot}"></i>${statusText[state] || L('статус неизвестен', 'unknown state')}</b></div>
+    <div class="kv"><span>${L('Сервер', 'Server')}</span><b>${esc(endpoint + activeEndpoint)}</b></div>
+    <div class="kv"><span>${L('Адрес в туннеле', 'Tunnel address')}</span><b>${esc(st.upstream.address)}</b></div>
+    <div class="kv"><span>${L('Рукопожатие', 'Handshake')}</span><b>${esc(ago(s.last_handshake) || '—')}</b></div>
+    <div class="kv"><span>${L('Трафик ↓/↑', 'Traffic ↓/↑')}</span><b>${bytes(s.rx_bytes)} / ${bytes(s.tx_bytes)}</b></div>
+    <div class="kv"><span>${L('NAT-сессий', 'NAT sessions')} (ping${st.mode === 'full' ? L(' и весь трафик', ' and all traffic') : ''})</span><b>${st.nat_mappings}</b></div>
+    <div class="kv"><span>${L('Адрес для клиентов', 'Address for clients')}</span><b>${esc(st.public_host)}</b></div>
+    ${routerWAN(st.upnp)}
+    <div class="kv"><span>${L('Порты: внутренний → в конфигах', 'Ports: internal → in configs')}</span><b>${all.map(l => esc(l.title) + ' (' + esc(l.transport.toUpperCase()) + '): ' + (l.running ? l.port + (l.external_port !== l.port ? ' → ' + l.external_port : '') : (l.disabled ? L('выключен', 'off') : l.port + L(' — не запущен (порт занят?)', ' — not running (port busy?)')))).join('<br>')}</b></div>`;
   renderInternetStatus(st.upstream);
+  renderUPnP(st.upnp);
   const sel = $('uproto');
   const key = listeners.map(l => l.protocol).join();
   if (sel.dataset.key !== key) {
@@ -437,22 +556,63 @@ function renderStatus(st) {
   }
 }
 
+const NAT_TEXT = () => ({
+  cgnat: L('за NAT провайдера (CGNAT)', 'behind provider NAT (CGNAT)'),
+  private: L('за ещё одним роутером', 'behind another router'),
+  public: L('белый IP', 'public IP'),
+});
+
+function routerWAN(u) {
+  if (!u || !u.external_ip) return '';
+  const bad = u.nat !== 'public';
+  return `<div class="kv"><span>${L('Внешний IP роутера (UPnP)', 'Router WAN IP (UPnP)')}</span><b><i class="dot ${bad ? 'bad' : 'ok'}"></i>${esc(u.external_ip)} · ${esc(NAT_TEXT()[u.nat] || u.nat)}</b></div>`;
+}
+
+function renderUPnP(u) {
+  const box = $('upnpBox');
+  if (!u) { box.innerHTML = ''; return; }
+  let html = '';
+  if (!u.external_ip) {
+    html = `<p class="muted">UPnP: ${L('роутер не ответил', 'the router did not answer')}${u.error ? ' (' + esc(tr(u.error)) + ')' : ''}. ${L('Если на роутере выключен UPnP, внешний адрес и CGNAT здесь не проверяются, а порты нужно пробрасывать вручную.', 'With UPnP off on the router, the public address and CGNAT are not checked here, and ports have to be forwarded by hand.')}</p>`;
+  } else if (u.nat === 'cgnat') {
+    html = `<div class="warnbox">⚠ ${L(`<b>Роутер за NAT провайдера (CGNAT).</b> Его внешний адрес <b>${esc(u.external_ip)}</b> — из диапазона 100.64.0.0/10, это не ваш IP в интернете. Проброс портов снаружи не заработает: ни вручную, ни по UPnP. Нужен белый IP у провайдера (или IPv6, или ретранслятор на VPS). В домашней сети всё работает и так.`,
+      `<b>The router is behind provider NAT (CGNAT).</b> Its WAN address <b>${esc(u.external_ip)}</b> is in 100.64.0.0/10, not your IP on the internet. Port forwarding from outside will not work, neither by hand nor via UPnP. You need a public IP from the ISP (or IPv6, or a relay on a VPS). Inside the home network everything works anyway.`)}</div>`;
+  } else if (u.nat === 'private') {
+    html = `<div class="warnbox">⚠ ${L(`<b>Роутер сам стоит за другим роутером</b> (его внешний адрес <b>${esc(u.external_ip)}</b> — локальный). Порты нужно пробросить и на верхнем роутере, иначе снаружи не подключиться.`,
+      `<b>The router itself is behind another router</b> (its WAN address <b>${esc(u.external_ip)}</b> is local). Forward the ports on the upper router too, otherwise there is no way in from outside.`)}</div>`;
+  } else {
+    html = `<div class="okbox">✓ ${L(`У роутера белый IP <b>${esc(u.external_ip)}</b> — проброс портов будет работать.`, `The router has a public IP <b>${esc(u.external_ip)}</b>: port forwarding will work.`)}</div>`;
+  }
+  if (u.external_ip && u.enabled) {
+    html += `<div class="sect"><b>${L('Порты, открытые по UPnP', 'Ports opened via UPnP')}</b>${(u.mappings || []).map(m => `<div><i class="dot ${m.ok ? 'ok' : 'bad'}"></i>${esc(m.name)}: ${esc(m.proto)} ${m.external} → ${m.internal}${m.ok ? '' : ` <span class="err">${esc(tr(m.error))}</span>`}</div>`).join('') || `<div class="muted">${L('нет включённых протоколов', 'no protocols enabled')}</div>`}</div>`;
+  } else if (u.external_ip) {
+    html += `<p class="hint">${L('Порты можно открывать автоматически: галочка «UPnP» в «Настройках подключения».', 'Ports can be opened automatically: the “UPnP” checkbox in “Connection settings”.')}</p>`;
+  }
+  html += `<div class="btns"><button type="button" class="ghost" id="upnpCheck">${L('Проверить роутер сейчас', 'Check the router now')}</button>${u.checked_at ? ` <span class="muted">${L('проверено', 'checked')} ${esc(ago(u.checked_at) || '')}</span>` : ''}</div>`;
+  box.innerHTML = html;
+  $('upnpCheck').onclick = async (e) => {
+    e.target.disabled = true;
+    try { await api('POST', '/api/upnp/check'); setTimeout(refresh, 2500); }
+    catch (ex) { alert(ex.message); e.target.disabled = false; }
+  };
+}
+
 function renderInternetStatus(upstream) {
   const check = upstream.internet;
   const panel = $('internetStatus');
-  const title = '<h3>Интернет через VPN</h3>';
+  const title = `<h3>${L('Интернет через VPN', 'Internet via VPN')}</h3>`;
   if (upstream.state !== 'connected' || !check) {
     panel.innerHTML = title + '<span class="muted">' +
-      (upstream.state === 'connected' ? 'Проверяем DNS через туннель…' : 'Проверка после рукопожатия') + '</span>';
+      (upstream.state === 'connected' ? L('Проверяем DNS через туннель…', 'Checking DNS through the tunnel…') : L('Проверка после рукопожатия', 'Checked after the handshake')) + '</span>';
     return;
   }
   const received = check.targets.filter(t => !t.error).length;
-  const summary = received === check.targets.length ? 'Доступ подтверждён' :
-    received ? `Ответили ${received} из ${check.targets.length} DNS-серверов` : 'Проверка доступа не прошла';
+  const summary = received === check.targets.length ? L('Доступ подтверждён', 'Access confirmed') :
+    received ? L(`Ответили ${received} из ${check.targets.length} DNS-серверов`, `${received} of ${check.targets.length} DNS servers answered`) : L('Проверка доступа не прошла', 'The access check failed');
   panel.innerHTML = title + `<div><b>${summary}</b> · <span class="muted">${esc(ago(check.checked_at) || '')}</span></div>
     <div class="grid" style="margin-top:8px">${check.targets.map(t => `<div>
       <i class="dot ${t.error ? 'bad' : 'ok'}"></i><b>${esc(t.address)}</b>
-      <span class="${t.error ? 'err' : 'muted'}">${t.error ? esc(t.error) : 'DNS · ' + t.elapsed_ms + ' мс'}</span>
+      <span class="${t.error ? 'err' : 'muted'}">${t.error ? esc(tr(t.error)) : 'DNS · ' + t.elapsed_ms + L(' мс', ' ms')}</span>
     </div>`).join('')}</div>`;
 }
 
@@ -463,19 +623,19 @@ function renderUsers(users) {
     // OpenConnect has no handshakes: show how long the session has been up.
     const oc = u.protocol === 'openconnect';
     const hs = !oc ? ago(s.last_handshake)
-      : s.connected_since ? 'подключён ' + ago(s.connected_since)
-      : ago(s.last_handshake) ? 'отключён, был ' + ago(s.last_handshake) : null;
+      : s.connected_since ? L('подключён ', 'connected ') + ago(s.connected_since)
+      : ago(s.last_handshake) ? L('отключён, был ', 'offline, seen ') + ago(s.last_handshake) : null;
     const online = oc ? !!s.connected_since : fresh(s.last_handshake);
     return `<tr>
-      <td><i class="dot ${u.disabled ? '' : (online ? 'ok' : '')}"></i>${esc(u.name)}${u.disabled ? ' <span class="muted">(выключен)</span>' : ''}</td>
+      <td><i class="dot ${u.disabled ? '' : (online ? 'ok' : '')}"></i>${esc(u.name)}${u.disabled ? ` <span class="muted">(${L('выключен', 'off')})</span>` : ''}</td>
       <td>${esc(u.title)}</td>
       <td>${esc(u.address)}</td>
-      <td class="muted">${esc(hs || 'никогда')}</td>
+      <td class="muted">${esc(hs || L('никогда', 'never'))}</td>
       <td>${bytes(s.tx_bytes)} / ${bytes(s.rx_bytes)}</td>
       <td class="actions">
-        <button data-act="share" data-id="${u.id}">Подключение</button>
-        <button class="ghost" data-act="toggle" data-id="${u.id}" data-dis="${u.disabled}">${u.disabled ? 'Включить' : 'Выключить'}</button>
-        <button class="danger" data-act="del" data-id="${u.id}" data-name="${esc(u.name)}">Удалить</button>
+        <button data-act="share" data-id="${u.id}">${L('Подключение', 'Connection')}</button>
+        <button class="ghost" data-act="toggle" data-id="${u.id}" data-dis="${u.disabled}">${u.disabled ? L('Включить', 'Enable') : L('Выключить', 'Disable')}</button>
+        <button class="danger" data-act="del" data-id="${u.id}" data-name="${esc(u.name)}">${L('Удалить', 'Delete')}</button>
       </td></tr>`;
   }).join('');
 }
@@ -487,7 +647,7 @@ $('users').onclick = async (e) => {
   try {
     if (b.dataset.act === 'share') await openShare(id);
     if (b.dataset.act === 'toggle') { await api('POST', `/api/users/${id}/disabled`, { disabled: b.dataset.dis !== 'true' }); refresh(); }
-    if (b.dataset.act === 'del' && confirm(`Удалить пользователя «${b.dataset.name}»? Его конфиг перестанет работать.`)) { await api('DELETE', `/api/users/${id}`); refresh(); }
+    if (b.dataset.act === 'del' && confirm(L(`Удалить пользователя «${b.dataset.name}»? Его конфиг перестанет работать.`, `Delete user “${b.dataset.name}”? Their config will stop working.`))) { await api('DELETE', `/api/users/${id}`); refresh(); }
   } catch (err) { alert(err.message); }
 };
 
@@ -503,13 +663,13 @@ $('createForm').onsubmit = async (e) => {
 };
 
 // --- routing ---
-const MODES = [
-  ['lists', 'Списки → через VPN, остальное напрямую', 'Сайты из подписок и «Моих дополнений» идут через VPN, всё остальное — напрямую с IP этой машины. Экономит трафик VPN.'],
-  ['except', 'Всё через VPN, кроме исключений', 'Через VPN идёт всё, напрямую — только «Мои исключения» и подписки с действием «напрямую».'],
-  ['full', 'Всё через VPN без разбора (как раньше)', 'Пакетный NAT, правила не применяются. Самый быстрый режим.'],
+const MODES = () => [
+  ['lists', L('Списки → через VPN, остальное напрямую', 'Lists → VPN, everything else directly'), L('Сайты из подписок и «Моих дополнений» идут через VPN, всё остальное — напрямую с IP этой машины. Экономит трафик VPN.', 'Sites from the subscriptions and “My additions” go through the VPN, everything else goes directly from this machine\'s IP. Saves VPN traffic.')],
+  ['except', L('Всё через VPN, кроме исключений', 'Everything via VPN, except exceptions'), L('Через VPN идёт всё, напрямую — только «Мои исключения» и подписки с действием «напрямую».', 'Everything goes through the VPN; only “My exceptions” and subscriptions with the “direct” action go directly.')],
+  ['full', L('Всё через VPN без разбора (как раньше)', 'Everything via VPN, no rules (as before)'), L('Пакетный NAT, правила не применяются. Самый быстрый режим.', 'Packet NAT, rules are not applied. The fastest mode.')],
 ];
-const ACT = { tunnel: 'VPN', direct: 'напрямую', block: 'блок' };
-const badge = (a) => `<span class="badge b-${esc(a)}">${esc(ACT[a] || a)}</span>`;
+const ACT = () => ({ tunnel: 'VPN', direct: L('напрямую', 'direct'), block: L('блок', 'block') });
+const badge = (a) => `<span class="badge b-${esc(a)}">${esc(ACT()[a] || a)}</span>`;
 let rt = null, rtStatuses = {};
 
 async function loadRouting() {
@@ -522,22 +682,22 @@ async function loadRouting() {
 
 function subStatus(id) {
   const s = rtStatuses[id];
-  if (!s) return '<span class="muted">не скачана</span>';
-  let out = s.updating ? 'скачиваю…' : (s.loaded ? `${s.rules} правил, ${esc(ago(s.updated) || '')}` : 'не скачана');
-  if (s.loaded && s.ignored) out += `<br><span class="muted">${s.ignored} строк не понято</span>`;
-  if (s.error) out += `<br><span style="color:var(--bad)">${esc(s.error)}</span>`;
+  if (!s) return `<span class="muted">${L('не скачана', 'not downloaded')}</span>`;
+  let out = s.updating ? L('скачиваю…', 'downloading…') : (s.loaded ? `${s.rules} ${L('правил', 'rules')}, ${esc(ago(s.updated) || '')}` : L('не скачана', 'not downloaded'));
+  if (s.loaded && s.ignored) out += `<br><span class="muted">${s.ignored} ${L('строк не понято', 'lines not understood')}</span>`;
+  if (s.error) out += `<br><span style="color:var(--bad)">${esc(tr(s.error))}</span>`;
   return out;
 }
 
 function subRow(s) {
   return `<tr data-id="${esc(s.id || '')}">
     <td><input type="checkbox" data-f="enabled" ${s.enabled ? 'checked' : ''}></td>
-    <td><input type="text" data-f="name" value="${esc(s.name || '')}" placeholder="название">${s.note ? `<div class="hint">${esc(s.note)}</div>` : ''}</td>
+    <td><input type="text" data-f="name" value="${esc(tr(s.name) || '')}" placeholder="${L('название', 'name')}">${s.note ? `<div class="hint">${esc(tr(s.note))}</div>` : ''}</td>
     <td><input type="text" data-f="url" value="${esc(s.url || '')}" placeholder="https://…" spellcheck="false"></td>
-    <td><select data-f="action"><option value="tunnel">через VPN</option><option value="direct" ${s.action === 'direct' ? 'selected' : ''}>напрямую</option></select></td>
-    <td><select data-f="via"><option value="tunnel">через VPN</option><option value="direct" ${s.via === 'direct' ? 'selected' : ''}>напрямую</option></select></td>
+    <td><select data-f="action"><option value="tunnel">${L('через VPN', 'via VPN')}</option><option value="direct" ${s.action === 'direct' ? 'selected' : ''}>${L('напрямую', 'directly')}</option></select></td>
+    <td><select data-f="via"><option value="tunnel">${L('через VPN', 'via VPN')}</option><option value="direct" ${s.via === 'direct' ? 'selected' : ''}>${L('напрямую', 'directly')}</option></select></td>
     <td class="st" data-st>${subStatus(s.id)}</td>
-    <td class="actions"><button type="button" class="ghost" data-act="upd">Обновить</button><button type="button" class="danger" data-act="rm">✕</button></td>
+    <td class="actions"><button type="button" class="ghost" data-act="upd">${L('Обновить', 'Update')}</button><button type="button" class="danger" data-act="rm">✕</button></td>
   </tr>`;
 }
 
@@ -547,56 +707,56 @@ function renderRouting() {
   box.classList.remove('muted');
   const presetsLeft = () => rt.presets.filter(p => ![...box.querySelectorAll('.subs tr[data-id]')].some(tr => tr.dataset.id === p.id));
   box.innerHTML = `
-    <div class="modes">${MODES.map(([v, t, h]) => `<label class="${st.mode === v ? 'on' : ''}"><input type="radio" name="mode" value="${v}" ${st.mode === v ? 'checked' : ''}><span><b>${t}</b><br><span class="muted">${h}</span></span></label>`).join('')}</div>
+    <div class="modes">${MODES().map(([v, t, h]) => `<label class="${st.mode === v ? 'on' : ''}"><input type="radio" name="mode" value="${v}" ${st.mode === v ? 'checked' : ''}><span><b>${t}</b><br><span class="muted">${h}</span></span></label>`).join('')}</div>
     <div class="sect">
-      <h3>Подписки на списки</h3>
-      <div class="hint">Форматы определяются сами: ABP/gfwlist (в т.ч. base64), список доменов, подсети, hosts, domain:/full:/keyword:, DOMAIN-SUFFIX,… «Действие» — куда пускать совпавшее, «Качать» — через VPN или напрямую.</div>
-      <table class="subs"><thead><tr><th></th><th>Название</th><th>Адрес списка</th><th>Действие</th><th>Качать</th><th>Состояние</th><th></th></tr></thead>
+      <h3>${L('Подписки на списки', 'List subscriptions')}</h3>
+      <div class="hint">${L('Форматы определяются сами: ABP/gfwlist (в т.ч. base64), список доменов, подсети, hosts, domain:/full:/keyword:, DOMAIN-SUFFIX,… «Действие» — куда пускать совпавшее, «Качать» — через VPN или напрямую.', 'Formats are detected automatically: ABP/gfwlist (incl. base64), domain lists, subnets, hosts, domain:/full:/keyword:, DOMAIN-SUFFIX,… “Action”: where matches go; “Download”: via VPN or directly.')}</div>
+      <table class="subs"><thead><tr><th></th><th>${L('Название', 'Name')}</th><th>${L('Адрес списка', 'List URL')}</th><th>${L('Действие', 'Action')}</th><th>${L('Качать', 'Download')}</th><th>${L('Состояние', 'State')}</th><th></th></tr></thead>
         <tbody id="subRows">${st.subscriptions.map(subRow).join('')}</tbody></table>
       <div class="btns">
-        <button type="button" class="ghost" id="subAdd">+ Своя подписка</button>
-        <select id="presetSel"></select><button type="button" class="ghost" id="presetAdd">+ Из заготовок</button>
-        <button type="button" class="ghost" id="subUpdAll">Обновить все сейчас</button>
+        <button type="button" class="ghost" id="subAdd">${L('+ Своя подписка', '+ Custom subscription')}</button>
+        <select id="presetSel"></select><button type="button" class="ghost" id="presetAdd">${L('+ Из заготовок', '+ From presets')}</button>
+        <button type="button" class="ghost" id="subUpdAll">${L('Обновить все сейчас', 'Update all now')}</button>
       </div>
       <div class="opts" style="margin-top:10px">
-        <label><input type="checkbox" data-o="auto_update" ${st.auto_update ? 'checked' : ''}> Автообновление подписок
-          <div class="hint">Выключено — список качается один раз (при первом запуске или когда подписку включили) и дальше только по кнопке «Обновить».</div></label>
-        <label>Интервал автообновления, часов<input type="number" min="1" max="720" data-o="update_hours" value="${st.update_hours}"></label>
+        <label><input type="checkbox" data-o="auto_update" ${st.auto_update ? 'checked' : ''}> ${L('Автообновление подписок', 'Update subscriptions automatically')}
+          <div class="hint">${L('Выключено — список качается один раз (при первом запуске или когда подписку включили) и дальше только по кнопке «Обновить».', 'Off: a list is downloaded once (at first start or when the subscription is enabled) and later only with the “Update” button.')}</div></label>
+        <label>${L('Интервал автообновления, часов', 'Update interval, hours')}<input type="number" min="1" max="720" data-o="update_hours" value="${st.update_hours}"></label>
       </div>
     </div>
     <div class="sect two">
-      <div><h3>Мои дополнения — всегда через VPN</h3>
+      <div><h3>${L('Мои дополнения — всегда через VPN', 'My additions: always via VPN')}</h3>
         <textarea data-o="tunnel" spellcheck="false" style="min-height:160px">${esc(st.tunnel)}</textarea>
-        <div class="hint">${rt.own.tunnel.rules} правил${rt.own.tunnel.ignored ? `, <b>${rt.own.tunnel.ignored} строк не понято</b>` : ''}. Домен (вместе с поддоменами), *.домен, full:точный.хост, IP, подсеть; # — комментарий.</div></div>
-      <div><h3>Мои исключения — всегда напрямую</h3>
+        <div class="hint">${rt.own.tunnel.rules} ${L('правил', 'rules')}${rt.own.tunnel.ignored ? `, <b>${rt.own.tunnel.ignored} ${L('строк не понято', 'lines not understood')}</b>` : ''}. ${L('Домен (вместе с поддоменами), *.домен, full:точный.хост, IP, подсеть; # — комментарий.', 'Domain (with subdomains), *.domain, full:exact.host, IP, subnet; # starts a comment.')}</div></div>
+      <div><h3>${L('Мои исключения — всегда напрямую', 'My exceptions: always directly')}</h3>
         <textarea data-o="direct" spellcheck="false" style="min-height:160px">${esc(st.direct)}</textarea>
-        <div class="hint">${rt.own.direct.rules} правил${rt.own.direct.ignored ? `, <b>${rt.own.direct.ignored} строк не понято</b>` : ''}. Важнее всех остальных правил и подписок.</div></div>
+        <div class="hint">${rt.own.direct.rules} ${L('правил', 'rules')}${rt.own.direct.ignored ? `, <b>${rt.own.direct.ignored} ${L('строк не понято', 'lines not understood')}</b>` : ''}. ${L('Важнее всех остальных правил и подписок.', 'Takes priority over all other rules and subscriptions.')}</div></div>
     </div>
     <div class="sect">
-      <h3>DNS и тонкие настройки</h3>
+      <h3>${L('DNS и тонкие настройки', 'DNS and fine-tuning')}</h3>
       <div class="opts">
-        <label>DNS для сайтов через VPN (через туннель)<input type="text" data-o="dns_tunnel" value="${esc((st.dns_tunnel || []).join(', '))}" placeholder="1.1.1.1, 8.8.8.8">
-          <div class="hint">Имена из правил резолвятся через VPN — без утечек и подмены ответов.</div></label>
-        <label>DNS для остальных (напрямую)<input type="text" data-o="dns_direct" value="${esc((st.dns_direct || []).join(', '))}" placeholder="пусто = системный DNS этой машины">
-          <div class="hint">Например 77.88.8.8 или 1.1.1.1. Пусто — резолвер ОС.</div></label>
+        <label>${L('DNS для сайтов через VPN (через туннель)', 'DNS for sites via VPN (through the tunnel)')}<input type="text" data-o="dns_tunnel" value="${esc((st.dns_tunnel || []).join(', '))}" placeholder="1.1.1.1, 8.8.8.8">
+          <div class="hint">${L('Имена из правил резолвятся через VPN — без утечек и подмены ответов.', 'Names from the rules are resolved through the VPN: no leaks or spoofed answers.')}</div></label>
+        <label>${L('DNS для остальных (напрямую)', 'DNS for the rest (directly)')}<input type="text" data-o="dns_direct" value="${esc((st.dns_direct || []).join(', '))}" placeholder="${L('пусто = системный DNS этой машины', 'empty = this machine\'s system DNS')}">
+          <div class="hint">${L('Например 77.88.8.8 или 1.1.1.1. Пусто — резолвер ОС.', 'E.g. 77.88.8.8 or 1.1.1.1. Empty: the OS resolver.')}</div></label>
         <label>QUIC (HTTP/3, UDP 443)<select data-o="block_quic">
-            <option value="unknown" ${st.block_quic === 'unknown' ? 'selected' : ''}>блокировать, если имя сайта не прочитать</option>
-            <option value="allow" ${st.block_quic === 'allow' ? 'selected' : ''}>разрешать всегда</option>
-            <option value="block" ${st.block_quic === 'block' ? 'selected' : ''}>блокировать всегда (браузеры уйдут на TCP)</option></select></label>
-        <label>Ожидание имени сайта в начале соединения, мс<input type="number" min="50" max="5000" data-o="sniff_timeout_ms" value="${st.sniff_timeout_ms}"></label>
-        <label>Журнал соединений, записей (0 — выключен)<input type="number" min="0" max="10000" data-o="journal_size" value="${st.journal_size}">
-          <div class="hint">Только в памяти, после перезапуска пропадает.</div></label>
-        <label><input type="checkbox" data-o="block_doh" ${st.block_doh ? 'checked' : ''}> Блокировать DoH/DoT (dns.google, cloudflare-dns и т.п.)
-          <div class="hint">Браузеры вернутся на наш DNS, и решения по доменам станут точнее.</div></label>
-        <label><input type="checkbox" data-o="allow_lan" ${st.allow_lan ? 'checked' : ''}> Пускать юзеров в локальную сеть этой машины
-          <div class="hint">Выключено — прямые соединения на 192.168.x, 10.x и т.п. запрещены.</div></label>
+            <option value="unknown" ${st.block_quic === 'unknown' ? 'selected' : ''}>${L('блокировать, если имя сайта не прочитать', 'block when the site name cannot be read')}</option>
+            <option value="allow" ${st.block_quic === 'allow' ? 'selected' : ''}>${L('разрешать всегда', 'always allow')}</option>
+            <option value="block" ${st.block_quic === 'block' ? 'selected' : ''}>${L('блокировать всегда (браузеры уйдут на TCP)', 'always block (browsers fall back to TCP)')}</option></select></label>
+        <label>${L('Ожидание имени сайта в начале соединения, мс', 'Wait for the site name at connection start, ms')}<input type="number" min="50" max="5000" data-o="sniff_timeout_ms" value="${st.sniff_timeout_ms}"></label>
+        <label>${L('Журнал соединений, записей (0 — выключен)', 'Connection log, entries (0 = off)')}<input type="number" min="0" max="10000" data-o="journal_size" value="${st.journal_size}">
+          <div class="hint">${L('Только в памяти, после перезапуска пропадает.', 'In memory only, cleared on restart.')}</div></label>
+        <label><input type="checkbox" data-o="block_doh" ${st.block_doh ? 'checked' : ''}> ${L('Блокировать DoH/DoT (dns.google, cloudflare-dns и т.п.)', 'Block DoH/DoT (dns.google, cloudflare-dns, etc.)')}
+          <div class="hint">${L('Браузеры вернутся на наш DNS, и решения по доменам станут точнее.', 'Browsers fall back to our DNS and domain decisions become more accurate.')}</div></label>
+        <label><input type="checkbox" data-o="allow_lan" ${st.allow_lan ? 'checked' : ''}> ${L('Пускать юзеров в локальную сеть этой машины', 'Let users into this machine\'s local network')}
+          <div class="hint">${L('Выключено — прямые соединения на 192.168.x, 10.x и т.п. запрещены.', 'Off: direct connections to 192.168.x, 10.x, etc. are refused.')}</div></label>
       </div>
     </div>`;
   box.querySelectorAll('input[name=mode]').forEach(r => r.onchange = () =>
     box.querySelectorAll('.modes label').forEach(l => l.classList.toggle('on', l.querySelector('input').checked)));
   const fillPresets = () => {
     const left = presetsLeft();
-    $('presetSel').innerHTML = left.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('') || '<option value="">все заготовки уже добавлены</option>';
+    $('presetSel').innerHTML = left.map(p => `<option value="${esc(p.id)}">${esc(tr(p.name))}</option>`).join('') || `<option value="">${L('все заготовки уже добавлены', 'all presets are already added')}</option>`;
   };
   fillPresets();
   $('subAdd').onclick = () => { $('subRows').insertAdjacentHTML('beforeend', subRow({ enabled: true, action: 'tunnel', via: 'tunnel' })); };
@@ -609,7 +769,7 @@ function renderRouting() {
     const tr = b.closest('tr');
     if (b.dataset.act === 'rm') { tr.remove(); fillPresets(); return; }
     if (b.dataset.act === 'upd') {
-      if (!tr.dataset.id || !rt.settings.subscriptions.some(s => s.id === tr.dataset.id)) { alert('Сначала сохраните маршрутизацию.'); return; }
+      if (!tr.dataset.id || !rt.settings.subscriptions.some(s => s.id === tr.dataset.id)) { alert(L('Сначала сохраните маршрутизацию.', 'Save the routing first.')); return; }
       try { await api('POST', '/api/routing/update', { id: tr.dataset.id }); refreshRouting(); } catch (ex) { alert(ex.message); }
     }
   };
@@ -643,7 +803,7 @@ $('rtForm').onsubmit = async (e) => {
   const btn = e.submitter; const t = btn.textContent;
   try {
     await api('POST', '/api/routing', readRouting());
-    btn.textContent = 'Сохранено ✓'; setTimeout(() => btn.textContent = t, 1500);
+    btn.textContent = L('Сохранено ✓', 'Saved ✓'); setTimeout(() => btn.textContent = t, 1500);
     await loadRouting();
     refreshRouting();
   } catch (ex) { $('rtErr').textContent = ex.message; }
@@ -657,13 +817,13 @@ async function refreshRouting() {
     const s = d.stats;
     const mode = rt ? rt.settings.mode : '';
     $('rtStats').innerHTML = mode === 'full'
-      ? `<div class="kv"><span>Режим</span><b>всё через VPN (пакетный NAT)</b></div><div class="kv"><span>DNS-кэш (IP → имя)</span><b>${s.dns_cache}</b></div>`
-      : `<div class="kv"><span>Через VPN: соединений (активных)</span><b>${s.tunnel.conns} (${s.tunnel.active})</b></div>
-         <div class="kv"><span>Через VPN: трафик ↓/↑</span><b>${bytes(s.tunnel.down)} / ${bytes(s.tunnel.up)}</b></div>
-         <div class="kv"><span>Напрямую: соединений (активных)</span><b>${s.direct.conns} (${s.direct.active})</b></div>
-         <div class="kv"><span>Напрямую: трафик ↓/↑</span><b>${bytes(s.direct.down)} / ${bytes(s.direct.up)}</b></div>
-         <div class="kv"><span>Заблокировано / ошибок</span><b>${s.blocked} / ${s.failed}</b></div>
-         <div class="kv"><span>DNS-кэш (IP → имя)</span><b>${s.dns_cache}</b></div>`;
+      ? `<div class="kv"><span>${L('Режим', 'Mode')}</span><b>${L('всё через VPN (пакетный NAT)', 'everything via VPN (packet NAT)')}</b></div><div class="kv"><span>${L('DNS-кэш (IP → имя)', 'DNS cache (IP → name)')}</span><b>${s.dns_cache}</b></div>`
+      : `<div class="kv"><span>${L('Через VPN: соединений (активных)', 'Via VPN: connections (active)')}</span><b>${s.tunnel.conns} (${s.tunnel.active})</b></div>
+         <div class="kv"><span>${L('Через VPN: трафик ↓/↑', 'Via VPN: traffic ↓/↑')}</span><b>${bytes(s.tunnel.down)} / ${bytes(s.tunnel.up)}</b></div>
+         <div class="kv"><span>${L('Напрямую: соединений (активных)', 'Directly: connections (active)')}</span><b>${s.direct.conns} (${s.direct.active})</b></div>
+         <div class="kv"><span>${L('Напрямую: трафик ↓/↑', 'Directly: traffic ↓/↑')}</span><b>${bytes(s.direct.down)} / ${bytes(s.direct.up)}</b></div>
+         <div class="kv"><span>${L('Заблокировано / ошибок', 'Blocked / errors')}</span><b>${s.blocked} / ${s.failed}</b></div>
+         <div class="kv"><span>${L('DNS-кэш (IP → имя)', 'DNS cache (IP → name)')}</span><b>${s.dns_cache}</b></div>`;
   } catch (e) { /* handled by api() */ }
 }
 
@@ -674,24 +834,24 @@ $('checkForm').onsubmit = async (e) => {
   const kind = e.submitter?.value || 'rules';
   const buttons = [...$('checkForm').querySelectorAll('button')];
   buttons.forEach(b => b.disabled = true);
-  out.textContent = 'Проверяем…';
+  out.textContent = L('Проверяем…', 'Checking…');
   try {
     if (kind === 'rules') {
       const r = await api('GET', '/api/routing/check?q=' + encodeURIComponent(input));
       const d = r.decision;
       out.innerHTML = `${badge(d.action)} ${d.host ? '<b>' + esc(d.host) + '</b> · ' : ''}${decisionReason(d)}`
-        + (r.names && r.names.length ? `<div class="hint">Этот IP недавно резолвился как ${r.names.map(esc).join(', ')}</div>` : '');
+        + (r.names && r.names.length ? `<div class="hint">${L('Этот IP недавно резолвился как', 'This IP recently resolved as')} ${r.names.map(esc).join(', ')}</div>` : '');
     } else {
       const r = await api('POST', '/api/routing/probe', { kind, target: input });
       if (kind === 'ping') {
         out.innerHTML = `${badge('tunnel')} ${r.ip ? '<b>' + esc(r.ip) + '</b> · ' : ''}` +
-          (r.error ? `<span class="err">${esc(r.error)}</span>` : `ICMP · ${r.elapsed_ms} мс`);
+          (r.error ? `<span class="err">${esc(tr(r.error))}</span>` : `ICMP · ${r.elapsed_ms} ${L('мс', 'ms')}`);
       } else {
-        const status = r.status ? `<b>HTTP ${r.status}</b> · ${r.elapsed_ms} мс · ${bytes(r.bytes_read)} получено` : '';
+        const status = r.status ? `<b>HTTP ${r.status}</b> · ${r.elapsed_ms} ${L('мс', 'ms')} · ${bytes(r.bytes_read)} ${L('получено', 'received')}` : '';
         const route = (r.routes || []).map(a => `<div>${badge(a.decision.action)} <b>${esc(a.host)}</b> ·
           ${esc(a.destination)} · ${decisionReason(a.decision)}</div>`).join('');
         out.innerHTML = `${status}${r.content_type ? ' · ' + esc(r.content_type) : ''}
-          <div class="muted">${esc(r.url)}</div>${route}${r.error ? `<div class="err">${esc(r.error)}</div>` : ''}`;
+          <div class="muted">${esc(r.url)}</div>${route}${r.error ? `<div class="err">${esc(tr(r.error))}</div>` : ''}`;
       }
     }
   } catch (ex) {
@@ -702,7 +862,7 @@ $('checkForm').onsubmit = async (e) => {
 };
 
 function decisionReason(d) {
-  return d.rule ? 'правило <code>' + esc(d.rule) + '</code> из «' + esc(d.source) + '»' : esc(d.source || '');
+  return d.rule ? L('правило', 'rule') + ' <code>' + esc(d.rule) + '</code> ' + L('из', 'from') + ' «' + esc(tr(d.source)) + '»' : esc(tr(d.source) || '');
 }
 
 const FROM = { sni: 'SNI', http: 'Host', quic: 'QUIC', dns: 'DNS' };
@@ -715,8 +875,8 @@ async function loadJournal() {
       <td>${esc(e.user)}</td>
       <td>${esc(e.proto)} ${esc(e.dst)}</td>
       <td>${e.host ? esc(e.host) + ` <span class="muted">(${esc(FROM[e.host_from] || e.host_from || '')})</span>` : '<span class="muted">—</span>'}</td>
-      <td>${badge(e.action)}${e.error ? ` <span style="color:var(--bad)">${esc(e.error)}</span>` : ''}</td>
-      <td class="muted">${e.rule ? esc(e.rule) + ' · ' : ''}${esc(e.source || '')}</td></tr>`).join('');
+      <td>${badge(e.action)}${e.error ? ` <span style="color:var(--bad)">${esc(tr(e.error))}</span>` : ''}</td>
+      <td class="muted">${e.rule ? esc(e.rule) + ' · ' : ''}${esc(tr(e.source) || '')}</td></tr>`).join('');
   } catch (e) { /* handled by api() */ }
 }
 $('jForm').onsubmit = (e) => { e.preventDefault(); loadJournal(); };
@@ -731,15 +891,15 @@ async function openShare(id) {
   $('qrCol').classList.toggle('hidden', oc);
   $('shareGrid').style.gridTemplateColumns = oc ? '1fr' : '';
   $('ocHint').classList.toggle('hidden', !oc);
-  $('dlBtn').textContent = oc ? 'Скачать .txt' : 'Скачать .conf';
+  $('dlBtn').textContent = oc ? L('Скачать .txt', 'Download .txt') : L('Скачать .conf', 'Download .conf');
   $('confLabel').textContent = oc
-    ? 'Данные для подключения OpenConnect'
+    ? L('Данные для подключения OpenConnect', 'OpenConnect connection details')
     : shareWG
-    ? 'Конфиг (.conf для WireGuard, AmneziaWG или AmneziaVPN)'
-    : 'Конфиг (.conf для AmneziaWG / AmneziaVPN)';
+    ? L('Конфиг (.conf для WireGuard, AmneziaWG или AmneziaVPN)', 'Config (.conf for WireGuard, AmneziaWG or AmneziaVPN)')
+    : L('Конфиг (.conf для AmneziaWG / AmneziaVPN)', 'Config (.conf for AmneziaWG / AmneziaVPN)');
   $('shareTitle').textContent = d.name;
-  $('shareEp').innerHTML = (oc ? `Сервер: <b>${esc(d.server)}</b> · логин <b>${esc(d.login)}</b>` : `Сервер в конфиге и QR: <b>${esc(d.endpoint)}</b>`) + (d.host_set ? ''
-    : `<div class="warnbox">⚠ Внешний адрес не задан в «Настройках подключения» — подставлен адрес этой страницы. Из интернета такой конфиг не подключится.</div>`);
+  $('shareEp').innerHTML = (oc ? `${L('Сервер', 'Server')}: <b>${esc(d.server)}</b> · ${L('логин', 'login')} <b>${esc(d.login)}</b>` : `${L('Сервер в конфиге и QR', 'Server in the config and QR')}: <b>${esc(d.endpoint)}</b>`) + (d.host_set ? ''
+    : `<div class="warnbox">⚠ ${L('Внешний адрес не задан в «Настройках подключения» — подставлен адрес этой страницы. Из интернета такой конфиг не подключится.', 'No public address in “Connection settings”: the address of this page is used. Such a config will not connect from the internet.')}</div>`);
   $('shareUrl').value = d.url || '';
   $('shareConf').value = d.config;
   $('dlConf').href = `/api/users/${id}/config`;
@@ -751,15 +911,15 @@ function setQR(type) {
   document.querySelectorAll('[data-qr]').forEach(b => b.classList.toggle('on', b.dataset.qr === type));
   $('qrImg').src = `/api/users/${shareId}/qr.png?type=${type}&t=${Date.now()}`;
   $('qrHint').textContent = shareWG
-    ? 'Сканируйте в приложении WireGuard (или AmneziaWG) — «Добавить туннель → QR-код».'
+    ? L('Сканируйте в приложении WireGuard (или AmneziaWG) — «Добавить туннель → QR-код».', 'Scan in the WireGuard app (or AmneziaWG): “Add tunnel → QR code”.')
     : type === 'conf'
-    ? 'Сканируйте в AmneziaWG (или AmneziaVPN) — «Добавить туннель → QR-код».'
-    : 'Сканируйте в AmneziaVPN — «Добавить → QR-код».';
+    ? L('Сканируйте в AmneziaWG (или AmneziaVPN) — «Добавить туннель → QR-код».', 'Scan in AmneziaWG (or AmneziaVPN): “Add tunnel → QR code”.')
+    : L('Сканируйте в AmneziaVPN — «Добавить → QR-код».', 'Scan in AmneziaVPN: “Add → QR code”.');
 }
 document.querySelectorAll('[data-qr]').forEach(b => b.onclick = () => setQR(b.dataset.qr));
 const copy = async (el, btn) => {
   try { await navigator.clipboard.writeText(el.value); } catch { el.select(); document.execCommand('copy'); }
-  const t = btn.textContent; btn.textContent = 'Скопировано ✓'; setTimeout(() => btn.textContent = t, 1200);
+  const t = btn.textContent; btn.textContent = L('Скопировано ✓', 'Copied ✓'); setTimeout(() => btn.textContent = t, 1200);
 };
 $('copyUrl').onclick = (e) => copy($('shareUrl'), e.target);
 $('copyConf').onclick = (e) => copy($('shareConf'), e.target);
@@ -767,6 +927,11 @@ $('closeDlg').onclick = () => $('shareDlg').close();
 
 (async () => {
   const st = await api('GET', '/api/state');
+  const saved = localStorage.getItem('alatyr_lang');
+  LANG = saved || st.language || ((navigator.language || '').toLowerCase().startsWith('ru') ? 'ru' : 'en');
+  applyStatic();
+  // A choice made in this browser before logging in is saved to the server.
+  if (st.logged_in && saved && saved !== st.language) api('POST', '/api/language', { language: saved }).catch(() => {});
   if (st.setup_needed) showAuth(true);
   else if (st.logged_in) showApp();
   else showAuth(false);
