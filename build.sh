@@ -30,7 +30,7 @@ for target in windows/amd64 windows/arm64 darwin/arm64 darwin/amd64 linux/amd64 
   mkdir -p "$out"
   GOOS=$os GOARCH=$arch go build -trimpath -ldflags "$LDFLAGS" -o "$out/alatyr$ext" .
   GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "$out/awg-tester$ext" ./cmd/awg-tester
-  cp README.md "$out/"
+  cp README.md README.ru.md "$out/"
   if [ "$os" = windows ]; then
     cp run.bat run-hidden.vbs stop.bat autostart-windows.vbs "$out/"
     cp packaging/windows/* "$out/"

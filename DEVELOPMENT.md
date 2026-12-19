@@ -13,7 +13,7 @@ build.bat           # на Windows: alatyr.exe и awg-tester.exe
 
 Сборка без CGO — один статический файл, веб-интерфейс вшит через `embed`.
 
-Что кладётся в дистрибутивы: бинарники, `README.md`, `config.yaml`; для
+Что кладётся в дистрибутивы: бинарники, `README.md` и `README.ru.md`, `config.yaml`; для
 macOS/Linux — `run.sh`, `service.sh`; для Windows — `run.bat`, `run-hidden.vbs`,
 `stop.bat`, `autostart-windows.vbs` и всё из `packaging/windows/`, а в
 `config.yaml` включается `log_file: alatyr.log`. Виндовые файлы хранятся в CRLF,
